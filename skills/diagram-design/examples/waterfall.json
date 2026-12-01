@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "diagram_type": "waterfall",
+  "meta": {
+    "title": "Checkout request waterfall",
+    "output": "waterfall.html",
+    "animation": "none",
+    "feedback_links": false,
+    "evidence": "illustrative",
+    "unit": "ms"
+  },
+  "spans": [
+    {
+      "id": "req",
+      "name": "POST /checkout",
+      "start": 0,
+      "end": 240
+    },
+    {
+      "id": "auth",
+      "name": "authorize",
+      "start": 10,
+      "end": 60,
+      "parent": "req"
+    },
+    {
+      "id": "dbw",
+      "name": "write order",
+      "start": 70,
+      "end": 150,
+      "parent": "req"
+    },
+    {
+      "id": "pay",
+      "name": "charge card",
+      "start": 160,
+      "end": 230,
+      "parent": "req"
+    }
+  ]
+}

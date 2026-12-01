@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "diagram_type": "class",
+  "meta": {
+    "title": "<script>window.__pwned=1</script>",
+    "output": "class.html",
+    "animation": "none",
+    "feedback_links": false
+  },
+  "layout": {
+    "mode": "grid"
+  },
+  "types": [
+    {
+      "id": "processor",
+      "label": "<img src=x onerror=\"window.__pwned=1\">",
+      "kind": "interface",
+      "row": 0,
+      "col": 0,
+      "methods": [
+        {
+          "name": "javascript:window.__pwned=1",
+          "parameters": "</style><script>window.__pwned=1</script>",
+          "returns": "\"><svg onload=\"window.__pwned=1\">"
+        }
+      ]
+    },
+    {
+      "id": "card",
+      "label": "{{constructor.constructor(\"window.__pwned=1\")()}}",
+      "kind": "class",
+      "row": 1,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "<script>window.__pwned=1</script>",
+          "type": "string",
+          "visibility": "private"
+        }
+      ],
+      "methods": [
+        {
+          "name": "<img src=x onerror=\"window.__pwned=1\">",
+          "parameters": "javascript:window.__pwned=1",
+          "returns": "</style><script>window.__pwned=1</script>"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "from": "card",
+      "to": "processor",
+      "kind": "realization"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "<script>window.__pwned=1</script>",
+      "items": [
+        "<img src=x onerror=\"window.__pwned=1\">",
+        "javascript:window.__pwned=1",
+        "</style><script>window.__pwned=1</script>",
+        "\"><svg onload=\"window.__pwned=1\">",
+        "{{constructor.constructor(\"window.__pwned=1\")()}}"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "<svg onload=P()>",
+      "items": [
+        "\"><svg/onload=P>",
+        "<img src=x onerror=P>",
+        "</script><b>X",
+        "</style><b>Y",
+        "'><a href=javascript:P>"
+      ]
+    }
+  ]
+}

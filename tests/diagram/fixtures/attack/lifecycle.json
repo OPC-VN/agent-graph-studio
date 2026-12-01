@@ -1,0 +1,94 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "<img src=x onerror=\"window.__pwned=1\">",
+    "output": "lifecycle.html",
+    "animation": "none",
+    "feedback_links": false
+  },
+  "mainPath": [
+    "created",
+    "paid",
+    "shipped",
+    "done"
+  ],
+  "states": [
+    {
+      "id": "created",
+      "type": "start",
+      "label": "<svg onload=P()>",
+      "explanation": "javascript:window.__pwned=1"
+    },
+    {
+      "id": "paid",
+      "type": "active",
+      "label": "\"><svg/onload=P>",
+      "explanation": "</style><script>window.__pwned=1</script>"
+    },
+    {
+      "id": "shipped",
+      "type": "waiting",
+      "label": "<img src=x onerror=P>",
+      "explanation": "\"><svg onload=\"window.__pwned=1\">"
+    },
+    {
+      "id": "done",
+      "type": "success",
+      "label": "</script><b>X",
+      "explanation": "{{constructor.constructor(\"window.__pwned=1\")()}}"
+    },
+    {
+      "id": "cancelled",
+      "type": "failure",
+      "label": "</style><b>Y",
+      "explanation": "<script>window.__pwned=1</script>"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "created",
+      "to": "paid",
+      "label": "'><a href=javascript:P>"
+    },
+    {
+      "from": "paid",
+      "to": "shipped",
+      "label": "<svg onload=P()>"
+    },
+    {
+      "from": "shipped",
+      "to": "done",
+      "label": "\"><svg/onload=P>"
+    },
+    {
+      "from": "created",
+      "to": "cancelled",
+      "label": "<img src=x onerror=P>"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "<script>window.__pwned=1</script>",
+      "items": [
+        "<img src=x onerror=\"window.__pwned=1\">",
+        "javascript:window.__pwned=1",
+        "</style><script>window.__pwned=1</script>",
+        "\"><svg onload=\"window.__pwned=1\">",
+        "{{constructor.constructor(\"window.__pwned=1\")()}}"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "<svg onload=P()>",
+      "items": [
+        "\"><svg/onload=P>",
+        "<img src=x onerror=P>",
+        "</script><b>X",
+        "</style><b>Y",
+        "'><a href=javascript:P>"
+      ]
+    }
+  ]
+}

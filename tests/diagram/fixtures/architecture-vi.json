@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Kiến trúc thanh toán đơn hàng",
+    "output": "architecture.html",
+    "animation": "none",
+    "feedback_links": false,
+    "subtitle": "Luồng từ trình duyệt tới cổng thanh toán",
+    "locale": "vi"
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "web",
+      "type": "frontend",
+      "label": "Ứng dụng web",
+      "sublabel": "Giao diện khách hàng"
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "Thanh toán đơn hàng",
+      "sublabel": "Dịch vụ xử lý đơn"
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "Cơ sở dữ liệu đơn"
+    },
+    {
+      "id": "pay",
+      "type": "external",
+      "label": "Cổng thanh toán"
+    }
+  ],
+  "connections": [
+    {
+      "from": "web",
+      "to": "api",
+      "label": "gửi đơn"
+    },
+    {
+      "from": "api",
+      "to": "db",
+      "label": "lưu đơn"
+    },
+    {
+      "from": "api",
+      "to": "pay",
+      "label": "trừ tiền"
+    }
+  ]
+}

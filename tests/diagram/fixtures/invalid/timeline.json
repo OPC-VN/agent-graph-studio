@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "diagram_type": "timeline",
+  "meta": {
+    "title": "Incident timeline",
+    "output": "timeline.html",
+    "animation": "none",
+    "feedback_links": false,
+    "evidence": "illustrative"
+  },
+  "events": [
+    {
+      "at": "2026-01-10T09:00:00Z",
+      "title": "Alert fired",
+      "kind": "alert"
+    },
+    {
+      "id": "mitigate",
+      "at": "2026-01-10T09:20:00Z",
+      "title": "Rollback started",
+      "kind": "action"
+    },
+    {
+      "id": "recover",
+      "at": "2026-01-10T09:45:00Z",
+      "title": "Service recovered",
+      "kind": "recovery"
+    }
+  ]
+}

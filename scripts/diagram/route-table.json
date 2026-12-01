@@ -1,0 +1,110 @@
+[
+  {
+    "id": "architecture-small",
+    "keywords": ["kiến trúc", "architecture", "system design", "thiết kế hệ thống", "hệ thống", "microservice", "thành phần", "service", "ranh giới", "hạ tầng", "infrastructure", "triển khai"],
+    "engine": "archify",
+    "type": "architecture",
+    "layout": "archify-auto",
+    "why": "Kiến trúc hệ thống có ít thành phần (từ 16 trở xuống) và ranh giới: Archify tự xếp bố cục.",
+    "example": "skills/diagram-design/examples/architecture.json"
+  },
+  {
+    "id": "architecture-large",
+    "keywords": ["kiến trúc lớn", "large architecture", "nhiều đường chéo", "nhiều thành phần"],
+    "engine": "archify",
+    "type": "architecture",
+    "layout": "elk",
+    "why": "Kiến trúc lớn (hơn 16 thành phần, nhiều đường chéo): ELK của Floorplan tính toạ độ rồi Archify dựng; ELK lỗi thì tự lùi về bố cục Archify.",
+    "example": "skills/diagram-design/examples/architecture-large.json"
+  },
+  {
+    "id": "workflow",
+    "keywords": ["flowchart", "lưu đồ", "quy trình", "workflow", "nhánh", "cổng duyệt", "duyệt", "phê duyệt", "runbook", "process"],
+    "engine": "archify",
+    "type": "workflow",
+    "layout": "archify-auto",
+    "why": "Quy trình có nhánh, cổng duyệt hoặc runbook: loại workflow.",
+    "example": "skills/diagram-design/examples/workflow.json"
+  },
+  {
+    "id": "sequence",
+    "keywords": ["tuần tự", "sequence", "đăng nhập", "đăng xuất", "login", "logout", "oauth", "chuỗi gọi", "gọi api", "api call", "request", "dịch vụ", "handshake"],
+    "engine": "archify",
+    "type": "sequence",
+    "layout": "archify-auto",
+    "why": "Chuỗi gọi qua lại giữa các bên theo thứ tự thời gian: loại sequence.",
+    "example": "skills/diagram-design/examples/sequence.json"
+  },
+  {
+    "id": "erd",
+    "keywords": ["erd", "entity", "bảng dữ liệu", "khoá", "khóa", "quan hệ", "schema", "csdl", "cơ sở dữ liệu", "foreign key", "bảng"],
+    "engine": "archify",
+    "type": "erd",
+    "layout": "archify-auto",
+    "why": "Bảng dữ liệu, khoá và quan hệ: loại erd (bố cục lưới do Archify giữ).",
+    "example": "skills/diagram-design/examples/erd.json"
+  },
+  {
+    "id": "lifecycle",
+    "keywords": ["trạng thái", "state machine", "vòng đời", "lifecycle", "retry", "chuyển trạng thái"],
+    "engine": "archify",
+    "type": "lifecycle",
+    "layout": "archify-auto",
+    "why": "Các trạng thái và đường chuyển (vòng đời, retry): loại lifecycle.",
+    "example": "skills/diagram-design/examples/lifecycle.json"
+  },
+  {
+    "id": "dataflow",
+    "keywords": ["pipeline", "etl", "elt", "lineage", "luồng dữ liệu", "data flow", "dataflow", "kho dữ liệu", "data warehouse"],
+    "engine": "archify",
+    "type": "dataflow",
+    "layout": "archify-auto",
+    "why": "Dữ liệu đi từ nguồn qua các bước biến đổi tới đích (ETL/ELT, lineage): loại dataflow.",
+    "example": "skills/diagram-design/examples/dataflow.json"
+  },
+  {
+    "id": "tree",
+    "keywords": ["cây", "tree", "phân rã", "wbs", "sơ đồ tổ chức", "org chart", "cấu trúc thư mục", "thư mục", "phân cấp", "hierarchy"],
+    "engine": "archify",
+    "type": "tree",
+    "layout": "archify-auto",
+    "why": "Cấu trúc phân cấp một gốc (cây phân rã, sơ đồ tổ chức, thư mục): loại tree.",
+    "example": "skills/diagram-design/examples/tree.json"
+  },
+  {
+    "id": "class",
+    "keywords": ["class", "lớp", "interface", "kế thừa", "uml", "inheritance"],
+    "engine": "archify",
+    "type": "class",
+    "layout": "archify-auto",
+    "why": "Lớp, interface và quan hệ kế thừa: loại class (bố cục lưới do Archify giữ).",
+    "example": "skills/diagram-design/examples/class.json"
+  },
+  {
+    "id": "timeline",
+    "keywords": ["timeline", "dòng thời gian", "sự cố", "incident", "lịch sử phát hành", "release history", "changelog", "postmortem", "mốc", "lịch sử"],
+    "engine": "archify",
+    "type": "timeline",
+    "layout": "archify-auto",
+    "why": "Sự kiện theo trục thời gian (sự cố, lịch sử phát hành): loại timeline.",
+    "example": "skills/diagram-design/examples/timeline.json"
+  },
+  {
+    "id": "waterfall",
+    "keywords": ["waterfall", "thời gian từng bước", "latency", "trace", "span", "độ trễ", "thời gian phản hồi", "request timing"],
+    "engine": "archify",
+    "type": "waterfall",
+    "layout": "archify-auto",
+    "why": "Thời gian từng bước của một request, thanh nối tiếp nhau: loại waterfall.",
+    "example": "skills/diagram-design/examples/waterfall.json"
+  },
+  {
+    "id": "mermaid",
+    "keywords": ["mermaid", "mmd", "graph td", "sequencediagram", "flowchart td", "classdiagram", "erdiagram"],
+    "engine": "archify",
+    "type": null,
+    "layout": "archify-auto",
+    "why": "Đã có Mermaid: không chạy Mermaid; agent viết lại nội dung thành đặc tả của loại tương ứng (xem bảng) rồi build.",
+    "example": null
+  }
+]

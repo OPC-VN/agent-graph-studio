@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "Analytics data flow",
+    "output": "dataflow.html",
+    "animation": "none",
+    "feedback_links": false
+  },
+  "stages": [
+    {
+      "label": "Collect"
+    },
+    {
+      "label": "Process"
+    },
+    {
+      "label": "Serve"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "events",
+      "type": "frontend",
+      "label": "Event stream",
+      "stage": 0,
+      "row": 0
+    },
+    {
+      "id": "etl",
+      "type": "backend",
+      "label": "ETL job",
+      "stage": 1,
+      "row": 0
+    },
+    {
+      "id": "lake",
+      "type": "database",
+      "label": "Data lake",
+      "stage": 1,
+      "row": 1
+    },
+    {
+      "id": "dash",
+      "type": "frontend",
+      "label": "Dashboard",
+      "stage": 2,
+      "row": 0
+    }
+  ],
+  "flows": [
+    {
+      "from": "events",
+      "to": "etl",
+      "label": "raw events"
+    },
+    {
+      "from": "etl",
+      "to": "lake",
+      "label": "clean rows",
+      "labelDy": 25
+    },
+    {
+      "from": "etl",
+      "to": "dash",
+      "label": "metrics"
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "diagram_type": "class",
+  "meta": {
+    "title": "Payment classes",
+    "output": "class.html",
+    "animation": "none",
+    "feedback_links": false
+  },
+  "layout": {
+    "mode": "grid"
+  },
+  "types": [
+    {
+      "label": "PaymentProcessor",
+      "kind": "interface",
+      "row": 0,
+      "col": 0,
+      "methods": [
+        {
+          "name": "charge",
+          "parameters": "amount: number",
+          "returns": "Receipt"
+        }
+      ]
+    },
+    {
+      "id": "card",
+      "label": "CardProcessor",
+      "kind": "class",
+      "row": 1,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "gateway",
+          "type": "string",
+          "visibility": "private"
+        }
+      ],
+      "methods": [
+        {
+          "name": "charge",
+          "parameters": "amount: number",
+          "returns": "Receipt"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "from": "card",
+      "to": "processor",
+      "kind": "realization"
+    }
+  ]
+}
