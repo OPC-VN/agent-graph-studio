@@ -1,1 +1,4 @@
 * text=auto
+
+# Ma nguon ben thu ba: giu nguyen byte (khong doi EOL), de sha256 trong MANIFEST.json khop.
+vendor/** -text
