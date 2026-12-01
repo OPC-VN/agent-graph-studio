@@ -1,0 +1,252 @@
+'use strict';
+// TK3 (SPR-01): lớp chặn mạng/tiến trình (guard.mjs) và bộ gọi engine (run-engine.cjs).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { pathToFileURL } = require('node:url');
+
+const root = path.resolve(__dirname, '..', '..');
+const guardPath = path.join(root, 'scripts', 'diagram', 'lib', 'guard.mjs');
+const fixtures = path.join(__dirname, 'fixtures', 'guard');
+const IS_WIN = process.platform === 'win32';
+
+const created = [];
+function tmpDir(prefix = 'ags-guard-test-') {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  created.push(d);
+  return d;
+}
+test.after(() => {
+  for (const d of created) fs.rmSync(d, { recursive: true, force: true });
+});
+
+// Dựng một "vendor" giả chứa các fixture (chép nguyên), trả về đường thực.
+function makeVendor(names, base = tmpDir(), dirName = 'vendor') {
+  const dir = path.join(base, dirName);
+  fs.mkdirSync(dir, { recursive: true });
+  for (const n of names) fs.copyFileSync(path.join(fixtures, n), path.join(dir, n));
+  return fs.realpathSync(dir);
+}
+
+// Chạy một script dưới guard đúng như runEngine sẽ làm (NODE_OPTIONS=--import=<file URL>).
+function runGuarded(script, { vendorRoot, guard = guardPath, extraEnv = {} } = {}) {
+  const log = path.join(tmpDir(), 'guard.log');
+  const env = {
+    SystemRoot: process.env.SystemRoot || '',
+    TEMP: os.tmpdir(),
+    TMP: os.tmpdir(),
+    NODE_OPTIONS: `--import=${pathToFileURL(guard).href}`,
+    AGS_VENDOR_ROOT: vendorRoot,
+    AGS_GUARD_LOG: log,
+    ...extraEnv,
+  };
+  const r = spawnSync(process.execPath, [script], { env, encoding: 'utf8', timeout: 60000 });
+  const lines = fs.existsSync(log)
+    ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))
+    : [];
+  return { status: r.status, stdout: r.stdout, stderr: r.stderr, lines };
+}
+
+// Một exe bất kỳ nhỏ, khác node, có thật trên máy.
+function otherExe() {
+  if (IS_WIN) return path.join(process.env.SystemRoot, 'System32', 'hostname.exe');
+  return '/bin/echo';
+}
+
+test('guard_blocks_each_api', () => {
+  const vendorRoot = makeVendor(['calls-all.mjs']);
+  const r = runGuarded(path.join(vendorRoot, 'calls-all.mjs'), { vendorRoot });
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  const apis = Object.keys(out);
+  assert.ok(apis.length >= 25, `chỉ ${apis.length} API được thử`);
+  for (const api of apis) assert.equal(out[api], `AGS_BLOCKED:${api}`, api);
+  // log: đúng một dòng cho mỗi API, mang pid của tiến trình này
+  assert.deepEqual(r.lines.map((l) => l.blocked).sort(), [...apis].sort());
+  for (const l of r.lines) assert.equal(typeof l.pid, 'number');
+});
+
+test('guard_allows_vendor_node_only', () => {
+  const base = tmpDir();
+  const vendorRoot = makeVendor(['parent-spawns.mjs', 'child.mjs', 'envprobe.mjs'], base, 'vendor');
+  const outsideRoot = makeVendor(['outside.mjs'], base, 'outside');
+  const extraEnv = {
+    AGS_TEST_VENDOR: vendorRoot,
+    AGS_TEST_OUTSIDE: outsideRoot,
+    AGS_TEST_OTHER_EXE: otherExe(),
+  };
+  // junction/symlink nằm dưới vendor nhưng trỏ ra ngoài: realpath phải lộ ra
+  const link = path.join(vendorRoot, 'link-out');
+  try {
+    fs.symlinkSync(outsideRoot, link, 'junction');
+    extraEnv.AGS_TEST_JUNCTION = link;
+  } catch { /* máy không cho tạo liên kết: bỏ ca này */ }
+  if (IS_WIN) extraEnv.AGS_TEST_UPPER_VENDOR = vendorRoot.toUpperCase();
+
+  const r = runGuarded(path.join(vendorRoot, 'parent-spawns.mjs'), { vendorRoot, extraEnv });
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+
+  assert.deepEqual(out.vendor_script, { status: 0, stdout: 'child-ok', error: null });
+  assert.equal(out.vendor_script_empty_env.stdout, 'AGS_BLOCKED:https.get', 'env {} mất guard ở con');
+  assert.equal(out.vendor_script_foreign_node_options.stdout, 'AGS_BLOCKED:https.get', 'NODE_OPTIONS lạ mất guard ở con');
+  if (IS_WIN) assert.equal(out.vendor_script_other_case.stdout, 'child-ok', 'khác hoa/thường vẫn là vendor');
+  for (const name of ['vendor_script_traversal_to_outside', 'outside_script', 'bare_node', 'eval', 'eval_then_vendor',
+    'import_flag_then_vendor', 'require_flag_then_vendor', 'other_exe', 'shell_true']) {
+    assert.match(out[name].blocked || '', /^AGS_BLOCKED:spawnSync$/, `${name}: ${JSON.stringify(out[name])}`);
+  }
+  if (extraEnv.AGS_TEST_JUNCTION) assert.match(out.junction_to_outside.blocked || '', /^AGS_BLOCKED:spawnSync$/);
+  // log phản ánh đúng số lần chặn của tiến trình cha (con vendor không chặn gì ngoài envprobe)
+  const parentBlocks = r.lines.filter((l) => l.blocked === 'spawnSync').length;
+  assert.ok(parentBlocks >= 9, `log có ${parentBlocks} dòng spawnSync`);
+});
+
+test('grandchild_still_blocked', () => {
+  const vendorRoot = makeVendor(['chain-a.mjs', 'chain-b.mjs', 'chain-c.mjs']);
+  const r = runGuarded(path.join(vendorRoot, 'chain-a.mjs'), { vendorRoot });
+  assert.equal(r.status, 0, r.stderr);
+  const c = JSON.parse(r.stdout);
+  assert.equal(c.msg, 'AGS_BLOCKED:https.get');
+  assert.ok(r.lines.some((l) => l.pid === c.pid && l.blocked === 'https.get'), 'log phải có pid của cháu');
+  assert.notEqual(c.pid, process.pid);
+});
+
+test('guard_allows_listed_browser_only', () => {
+  const vendorRoot = makeVendor(['browser-probe.mjs']);
+  const listed = otherExe();
+  const unlisted = IS_WIN ? path.join(process.env.SystemRoot, 'System32', 'whoami.exe') : '/bin/ls';
+  const extraEnv = { AGS_TEST_LISTED: listed, AGS_TEST_OTHER_EXE: unlisted, AGS_GUARD_ALLOW_SPAWN: listed };
+  const r = runGuarded(path.join(vendorRoot, 'browser-probe.mjs'), { vendorRoot, extraEnv });
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.deepEqual(out.listed, { status: 0, error: null });
+  assert.equal(out.listed_shell.blocked, 'AGS_BLOCKED:spawnSync');
+  assert.equal(out.unlisted.blocked, 'AGS_BLOCKED:spawnSync');
+  // không đặt AGS_GUARD_ALLOW_SPAWN thì exe đó cũng bị chặn
+  const r2 = runGuarded(path.join(vendorRoot, 'browser-probe.mjs'), {
+    vendorRoot,
+    extraEnv: { AGS_TEST_LISTED: listed, AGS_TEST_OTHER_EXE: unlisted },
+  });
+  assert.equal(JSON.parse(r2.stdout).listed.blocked, 'AGS_BLOCKED:spawnSync');
+});
+
+test('guard_works_from_path_with_spaces', () => {
+  const base = tmpDir('ags guard space ');
+  const spaced = path.join(base, 'thu muc co dau cach');
+  fs.mkdirSync(spaced);
+  const guardCopy = path.join(spaced, 'guard.mjs');
+  fs.copyFileSync(guardPath, guardCopy);
+  const vendorRoot = makeVendor(['chain-a.mjs', 'chain-b.mjs', 'chain-c.mjs'], base, 'vendor co dau cach');
+  assert.ok(guardCopy.includes(' ') && vendorRoot.includes(' '));
+  const r = runGuarded(path.join(vendorRoot, 'chain-a.mjs'), { vendorRoot, guard: guardCopy });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(JSON.parse(r.stdout).msg, 'AGS_BLOCKED:https.get');
+});
+
+test('guard_fails_closed_without_vendor_root', () => {
+  const vendorRoot = makeVendor(['parent-spawns.mjs', 'child.mjs']);
+  const r = runGuarded(path.join(vendorRoot, 'child.mjs'), { vendorRoot: '' });
+  assert.equal(r.status, 0, r.stderr); // guard nạp được, không làm hỏng tiến trình
+  const r2 = runGuarded(path.join(vendorRoot, 'parent-spawns.mjs'), {
+    vendorRoot: '',
+    extraEnv: { AGS_TEST_VENDOR: vendorRoot, AGS_TEST_OUTSIDE: vendorRoot, AGS_TEST_OTHER_EXE: otherExe() },
+  });
+  assert.equal(JSON.parse(r2.stdout).vendor_script.blocked, 'AGS_BLOCKED:spawnSync');
+});
+
+// ---- runEngine ----
+const { runEngine, buildEngineEnv } = require('../../scripts/diagram/lib/run-engine.cjs');
+
+function fakeEngine(name) {
+  const vendorRoot = makeVendor([name, 'sleeper.mjs']);
+  return { vendorRoot, enginePath: path.join(vendorRoot, name) };
+}
+
+test('run_engine_blocked_count_and_exit_code', async () => {
+  const seam = fakeEngine('calls-https-caught.mjs');
+  const r = await runEngine([], seam);
+  assert.equal(r.code, 0);
+  assert.equal(r.stdout, 'done');
+  assert.equal(r.blocked, 1);
+});
+
+test('run_engine_env_is_exact_whitelist', async () => {
+  const forbidden = ['ARCHIFY_BRAND_ALLOW_PRIVATE', 'ARCHIFY_CHROME_NO_SANDBOX', 'ARCHIFY_REPO_ROOT', 'ARCHIFY_CHROME', 'GIT_DIR'];
+  const saved = {};
+  for (const k of forbidden) { saved[k] = process.env[k]; process.env[k] = '1'; }
+  try {
+    // 1) env lớp bọc đưa cho engine: đúng danh sách PLAN, không hơn
+    const built = Object.keys(buildEngineEnv({ vendorRoot: 'v', logPath: 'l', allowSpawn: null })).map((k) => k.toUpperCase()).sort();
+    assert.deepEqual(built, ['AGS_GUARD_LOG', 'AGS_VENDOR_ROOT', 'ARCHIFY_UPDATE_CHECK_DISABLED', 'NODE_OPTIONS', 'SYSTEMROOT', 'TEMP', 'TMP'].filter((k) => IS_WIN || k !== 'SYSTEMROOT').sort());
+    assert.ok(!built.includes('PATH'));
+    assert.ok(Object.keys(buildEngineEnv({ vendorRoot: 'v', logPath: 'l', allowSpawn: 'x' })).includes('AGS_GUARD_ALLOW_SPAWN'));
+    // 2) tiến trình engine thật: biến cấm không lọt, dù có trong process.env của lớp bọc
+    // (Windows có thể tự thêm PATH, HOMEDRIVE...: đo 01/12 ngay cả khi env chỉ có một khoá; guard mới là hàng rào)
+    const seam = fakeEngine('env-dump.mjs');
+    const r = await runEngine([], seam);
+    assert.equal(r.code, 0, r.stderr);
+    const keys = JSON.parse(r.stdout).map((k) => k.toUpperCase());
+    for (const k of forbidden) assert.ok(!keys.includes(k), `${k} lọt vào env engine`);
+    assert.ok(keys.includes('NODE_OPTIONS') && keys.includes('AGS_VENDOR_ROOT') && keys.includes('AGS_GUARD_LOG'));
+  } finally {
+    for (const k of forbidden) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+  }
+});
+
+test('run_engine_kills_on_timeout', async () => {
+  const seam = fakeEngine('hang-tree.mjs');
+  const t0 = Date.now();
+  const r = await runEngine([], { ...seam, timeoutMs: 2500 });
+  assert.equal(r.code, 'TIMEOUT');
+  assert.ok(Date.now() - t0 < 20000);
+  const grandchild = Number(r.stdout.trim().split('\n')[0]);
+  assert.ok(grandchild > 0, `không đọc được pid cháu: ${JSON.stringify(r.stdout)}`);
+  // cả cây phải chết: chờ tối đa 5 s
+  let alive = true;
+  for (let i = 0; i < 50 && alive; i++) {
+    try { process.kill(grandchild, 0); await new Promise((res) => setTimeout(res, 100)); } catch { alive = false; }
+  }
+  assert.equal(alive, false, 'cháu node còn sống sau timeout');
+});
+
+test('run_engine_cleans_its_temp_dir', async () => {
+  const seam = fakeEngine('calls-https-caught.mjs');
+  const count = () => fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('diagram-design-')).length;
+  const before = count();
+  await runEngine([], seam);
+  assert.equal(count(), before);
+});
+
+test('run_engine_reports_missing_engine_as_error_not_hang', async () => {
+  const seam = fakeEngine('calls-https-caught.mjs');
+  const r = await runEngine([], { ...seam, enginePath: path.join(seam.vendorRoot, 'khong-co.mjs') });
+  assert.notEqual(r.code, 0);
+});
+
+test('run_engine_real_engine_smoke_validate_has_no_blocked', async () => {
+  const dir = tmpDir();
+  const specPath = path.join(dir, 'mini.json');
+  fs.writeFileSync(specPath, JSON.stringify({
+    schema_version: 1,
+    diagram_type: 'architecture',
+    meta: { title: 'Mini', output: 'mini.html' },
+    layout: { mode: 'auto' },
+    components: [
+      { id: 'a', type: 'backend', label: 'A' },
+      { id: 'b', type: 'database', label: 'B' },
+    ],
+    connections: [{ from: 'a', to: 'b', label: 'ghi' }],
+  }));
+  const r = await runEngine(['validate', 'architecture', specPath, '--json']);
+  assert.equal(r.blocked, 0, r.stderr);
+  assert.equal(r.code, 0, `${r.stdout}\n${r.stderr}`);
+  JSON.parse(r.stdout);
+});
+
+// Cần fixture 10 loại của TK4; bật khi TK4 xong.
+test('engine_spawns_only_vendor_node_and_opens_no_socket', { todo: 'chờ fixture 10 loại của TK4' }, () => {
+  assert.fail('chưa có fixture');
+});
