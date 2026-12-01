@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const log = process.env.ELK_SPY_LOG;
 const note = (line) => fs.appendFileSync(log, `${line}\n`);
 note('hook-loaded');
+note(`env:${Object.keys(process.env).filter((k) => k.startsWith('ELK_')).join(',')}|count:${Object.keys(process.env).length}`);
 const net = require('node:net');
 const cp = require('node:child_process');
 const Module = require('node:module');

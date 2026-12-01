@@ -10,12 +10,12 @@ const { makeReceipt } = require('./diagram/lib/receipt.cjs');
 const USAGE = [
   'Cú pháp:',
   '  node scripts/diagram.cjs build --spec <file.json> [--out-dir <dir>] [--name <slug>] [--layout auto|elk|archify] [--json]',
-  '  node scripts/diagram.cjs export --spec <file.json> --html <file.html> [--format svg|png|both] [--theme light|dark|both] [--scale 1-4] [--json]',
+  '  node scripts/diagram.cjs export --spec <file.json> --html <file.html> [--format svg|png|both] [--theme light|dark|both] [--scale 1-4] [--layout auto|elk|archify] [--json]',
 ].join('\n');
 
 const FLAGS = {
   build: { '--spec': 'spec', '--out-dir': 'outDir', '--name': 'name', '--layout': 'layout' },
-  export: { '--spec': 'spec', '--html': 'html', '--format': 'format', '--theme': 'theme', '--scale': 'scale' },
+  export: { '--spec': 'spec', '--html': 'html', '--format': 'format', '--theme': 'theme', '--scale': 'scale', '--layout': 'layout' },
 };
 
 class UsageError extends Error {}
@@ -73,7 +73,7 @@ async function main(argv) {
     receipt = await build({ spec: args.spec, outDir: args.outDir || defaultOutDir(), name: args.name, layout: args.layout });
   } else {
     const scale = args.scale === undefined ? undefined : Number(args.scale);
-    receipt = await exportDiagram({ spec: args.spec, html: args.html, format: args.format || 'svg', theme: args.theme, scale });
+    receipt = await exportDiagram({ spec: args.spec, html: args.html, format: args.format || 'svg', theme: args.theme, scale, layout: args.layout });
   }
   if (args.json) process.stdout.write(`${JSON.stringify(receipt)}\n`);
   else process.stdout.write(`${human(receipt)}\n`);

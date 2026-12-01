@@ -136,13 +136,16 @@ test('rejects_elk_for_non_architecture', async () => {
 
 test('elk_worker_opens_no_socket_and_spawns_nothing', async () => {
   const log = path.join(PRIVATE_TMP.dir, 'spy.log');
-  process.env.ELK_SPY_LOG = log; // worker thừa kế env
+  process.env.AGS_TEST_SECRET_LIKE = 'must-not-leak'; // lớp bọc có biến này; worker không được thừa hưởng
   try {
-    const laid = await elk.layoutWithElk(load('architecture-25'), { workerExecArgv: ['--require', path.join(__dirname, 'elk-spy.cjs')] });
+    const laid = await elk.layoutWithElk(load('architecture-25'), {
+      workerExecArgv: ['--require', path.join(__dirname, 'elk-spy.cjs')], workerEnv: { ELK_SPY_LOG: log },
+    });
     assert.equal(laid.components.length, 25, 'layout vẫn chạy được dưới móc chặn');
-  } finally { delete process.env.ELK_SPY_LOG; }
+  } finally { delete process.env.AGS_TEST_SECRET_LIKE; }
   const lines = fs.readFileSync(log, 'utf8').split('\n').filter(Boolean);
   assert.ok(lines.includes('hook-loaded'), 'móc phải chạy trong worker (đối chứng)');
+  assert.deepEqual(lines.filter((l) => l.startsWith('env:')), ['env:ELK_SPY_LOG|count:1'], 'worker chỉ có đúng biến được truyền');
   assert.deepEqual(lines.filter((l) => l.startsWith('blocked:')), [], 'worker không được mở socket hay spawn');
   const bare = new Set(lines.filter((l) => l.startsWith('load:')).map((l) => l.slice(5)));
   assert.ok(!bare.has('web-worker'), 'nhánh require("web-worker") của ELK không được chạy');

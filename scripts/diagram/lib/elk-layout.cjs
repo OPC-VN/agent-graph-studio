@@ -93,10 +93,10 @@ function applyElkResult(spec, graph) {
   return out;
 }
 
-// layoutWithElk(spec, { timeoutMs, onWorker?, workerExecArgv? }) -> Promise<spec>
-// Quá hạn -> worker.terminate() và ném E_ELK_TIMEOUT; lỗi -> E_ELK_FAILED. onWorker/workerExecArgv chỉ là đường thử cho test.
+// layoutWithElk(spec, { timeoutMs, onWorker?, workerExecArgv?, workerEnv? }) -> Promise<spec>
+// Quá hạn -> worker.terminate() và ném E_ELK_TIMEOUT; lỗi -> E_ELK_FAILED. onWorker/workerExecArgv/workerEnv chỉ là đường thử cho test.
 function layoutWithElk(spec, opts = {}) {
-  const { timeoutMs = ELK_TIMEOUT_MS, onWorker = null, workerExecArgv = null } = opts;
+  const { timeoutMs = ELK_TIMEOUT_MS, onWorker = null, workerExecArgv = null, workerEnv = {} } = opts;
   return new Promise((resolve, reject) => {
     let settled = false;
     let worker;
@@ -111,6 +111,7 @@ function layoutWithElk(spec, opts = {}) {
       const graph = buildElkGraph(spec);
       worker = new Worker(WORKER_PATH, {
         workerData: { graph },
+        env: workerEnv, // worker không thừa hưởng process.env của lớp bọc
         ...(workerExecArgv ? { execArgv: workerExecArgv } : {}),
         resourceLimits: { maxOldGenerationSizeMb: 512 },
       });

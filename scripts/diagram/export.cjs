@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { makeReceipt, outputEntry } = require('./lib/receipt.cjs');
 const { Fail, fail, loadSpec, makeWorkdir, EngineRun, engineFailure, copyExclusive } = require('./lib/engine-steps.cjs');
-const { layoutOf } = require('./build.cjs');
+const { layoutOf, checkLayoutOption, withLayout } = require('./lib/layout-select.cjs');
 const { checkSpec } = require('./lib/policy.cjs');
 const { findBrowser, runPng } = require('./lib/browser.cjs');
 
@@ -59,6 +59,7 @@ async function exportDiagram(opts) {
     layout = layoutOf(type, loaded.spec);
     const forbidden = checkSpec(loaded.spec);
     if (forbidden.length) throw new Fail(2, forbidden);
+    checkLayoutOption(opts.layout || 'auto', type);
 
     const html = path.resolve(String(opts.html || ''));
     if (!fs.existsSync(html) || !fs.statSync(html).isFile()) throw fail(2, 'E_HTML_MISSING', `Không thấy tệp HTML: ${html}`);
@@ -78,8 +79,14 @@ async function exportDiagram(opts) {
     let exitCode = 0;
 
     // validate + bake SVG hai chủ đề một lần; lỗi ở đây (đặc tả, engine) hỏng cả hai nửa nên dừng luôn.
-    warnings.push(...await run.validate(loaded.type, loaded.abs));
-    const baked = await bakeSvg(run, loaded, workdir);
+    // Cùng bộ chọn dàn trang với build (ELK hay Archify) nên SVG/PNG khớp bố cục HTML.
+    const picked = await withLayout(loaded, { layout: opts.layout, workdir, elkLayout: opts.elkLayout, elkTimeoutMs: opts.elkTimeoutMs }, async (specAbs) => {
+      const w = await run.validate(loaded.type, specAbs);
+      return { warnings: w, baked: await bakeSvg(run, loaded.type, specAbs, workdir) };
+    });
+    layout = picked.layout;
+    warnings.push(...picked.warnings, ...picked.result.warnings);
+    const baked = picked.result.baked;
 
     // Mỗi nửa (SVG; PNG từng chủ đề) chạy riêng: nửa hỏng không làm mất nửa đạt.
     // PNG chạy trước vì nó đo khung bao nội dung; SVG ra đích được viết lại khung theo đúng khung đó (chỉ khi có PNG cùng theme).
@@ -144,9 +151,9 @@ function writeCroppedSvg(src, { crop, viewBox, svg }, dst) {
 }
 
 // export-svg --theme both -> { light, dark } trong thư mục lượt chạy (bake thuần Node, FR3.1).
-async function bakeSvg(run, loaded, workdir) {
+async function bakeSvg(run, type, specAbs, workdir) {
   const base = path.join(workdir, 'bake.svg');
-  const r = await run.exec(['export-svg', loaded.type, loaded.abs, base, '--theme', 'both']);
+  const r = await run.exec(['export-svg', type, specAbs, base, '--theme', 'both']);
   const baked = { light: path.join(workdir, 'bake-light.svg'), dark: path.join(workdir, 'bake-dark.svg') };
   if (r.code !== 0 || !fs.existsSync(baked.light) || !fs.existsSync(baked.dark)) throw engineFailure('export-svg', r);
   return baked;

@@ -7,26 +7,7 @@ const { PathError, slug, resolveOut } = require('./lib/paths.cjs');
 const { makeReceipt, outputEntry } = require('./lib/receipt.cjs');
 const { checkSpec, injectCsp, checkHtml } = require('./lib/policy.cjs');
 const { Fail, fail, loadSpec, makeWorkdir, EngineRun, parseJson, engineFailure, copyExclusive } = require('./lib/engine-steps.cjs');
-const elk = require('./lib/elk-layout.cjs');
-
-const LAYOUTS = ['auto', 'elk', 'archify'];
-
-// Dàn trang Archify của đặc tả (receipt.layout).
-function layoutOf(type, spec) {
-  const mode = spec.layout && spec.layout.mode;
-  if (type === 'architecture') return mode === 'auto' ? 'archify-auto' : 'archify-grid';
-  if (type === 'erd' || type === 'class') return 'archify-grid';
-  return 'n/a';
-}
-
-// Đặc tả gốc cho lần dựng lùi: thiếu cả layout lẫn pos thì thêm layout auto để renderer có toạ độ.
-function withAutoLayout(spec, abs, workdir) {
-  if (spec.layout || (spec.components || []).every((c) => Array.isArray(c.pos))) return { spec, abs };
-  const copy = { ...spec, layout: { mode: 'auto' } };
-  const file = path.join(workdir, 'spec-fallback.json');
-  fs.writeFileSync(file, JSON.stringify(copy), 'utf8');
-  return { spec: copy, abs: file };
-}
+const { layoutOf, checkLayoutOption, withLayout } = require('./lib/layout-select.cjs');
 
 // validate -> render -> check cho một đặc tả; ghi HTML vào tmpHtml, trả cảnh báo.
 async function generate(run, type, specAbs, tmpHtml) {
@@ -60,11 +41,7 @@ async function build(opts) {
     layout = layoutOf(type, loaded.spec);
     const forbidden = checkSpec(loaded.spec);
     if (forbidden.length) throw new Fail(2, forbidden);
-    const wanted = opts.layout || 'auto';
-    if (!LAYOUTS.includes(wanted)) throw fail(64, 'E_BAD_OPTION', `--layout phải là ${LAYOUTS.join('|')}`);
-    if (wanted === 'elk' && type !== 'architecture') throw fail(2, 'E_LAYOUT_UNSUPPORTED', `--layout elk chỉ dùng cho architecture, không dùng cho "${type}".`);
-    const useElk = type === 'architecture' && wanted !== 'archify'
-      && (wanted === 'elk' || (loaded.spec.components || []).length > elk.ELK_NODE_THRESHOLD);
+    checkLayoutOption(opts.layout || 'auto', type);
 
     const title = loaded.spec.meta && loaded.spec.meta.title;
     let dest;
@@ -78,31 +55,13 @@ async function build(opts) {
     workdir = makeWorkdir();
     run = new EngineRun(workdir);
     const tmpHtml = path.join(workdir, 'out.html');
-    let warnings = [];
-    let done = false;
-    if (useElk) {
-      // ELK lỗi/quá hạn, hoặc Archify từ chối toạ độ ELK (validate/render/check lỗi) -> dựng lại bằng dàn trang Archify.
-      let reason = '';
-      try {
-        const laid = await (opts.elkLayout || elk.layoutWithElk)(loaded.spec, { timeoutMs: opts.elkTimeoutMs || elk.ELK_TIMEOUT_MS });
-        const elkSpec = path.join(workdir, 'spec-elk.json');
-        fs.writeFileSync(elkSpec, JSON.stringify(laid), 'utf8');
-        warnings = await generate(run, type, elkSpec, tmpHtml);
-        layout = 'elk';
-        done = true;
-      } catch (e) {
-        if (e instanceof Fail && e.exitCode === 6) throw e; // vi phạm chính sách không lùi
-        reason = e instanceof Fail ? `bị Archify từ chối (${e.errors[0] ? e.errors[0].code : 'lỗi'})` : `${e.message}`;
-        fs.rmSync(tmpHtml, { force: true });
-      }
-      if (!done) {
-        const fallback = withAutoLayout(loaded.spec, loaded.abs, workdir);
-        layout = layoutOf(type, fallback.spec);
-        warnings = [`ELK ${reason}; dùng dàn trang Archify`, ...await generate(run, type, fallback.abs, tmpHtml)];
-      }
-    } else {
-      warnings = await generate(run, type, loaded.abs, tmpHtml);
-    }
+    // ELK lỗi/quá hạn hoặc Archify từ chối toạ độ ELK -> withLayout dựng lại bằng dàn trang auto của Archify.
+    const picked = await withLayout(loaded, { layout: opts.layout, workdir, elkLayout: opts.elkLayout, elkTimeoutMs: opts.elkTimeoutMs }, async (specAbs) => {
+      fs.rmSync(tmpHtml, { force: true });
+      return generate(run, type, specAbs, tmpHtml);
+    });
+    layout = picked.layout;
+    const warnings = [...picked.warnings, ...picked.result];
 
     let html;
     try { html = injectCsp(fs.readFileSync(tmpHtml, 'utf8')); } catch (e) {
