@@ -1,8 +1,8 @@
 # Hướng dẫn Agent Graph Studio
 
-## Hai skill
+## Ba skill
 
-Dùng `ags-technical` để tra cứu quan hệ mã và vị trí nguồn. Dùng `ags-business` để đọc quy trình và dẫn chứng nghiệp vụ. Xem cách chạy và phạm vi đã kiểm trong [GUIDE.vi.md](GUIDE.vi.md).
+Dùng `ags-technical` để tra cứu quan hệ mã và vị trí nguồn. Dùng `ags-business` để đọc quy trình và dẫn chứng nghiệp vụ. Dùng `diagram-design` để vẽ sơ đồ từ mô tả tự do (kiến trúc, flowchart, sequence, ERD…) ra HTML offline + SVG + PNG; xem `skills/diagram-design/SKILL.md`. Xem cách chạy và phạm vi đã kiểm trong [GUIDE.vi.md](GUIDE.vi.md).
 
 ## Dữ liệu và đầu ra
 
