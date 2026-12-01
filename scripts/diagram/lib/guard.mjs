@@ -21,14 +21,19 @@ import workerThreads from 'node:worker_threads';
 import inspector from 'node:inspector';
 import inspectorPromises from 'node:inspector/promises';
 import { fileURLToPath } from 'node:url';
+import v8 from 'node:v8';
 
 const FLAG = Symbol.for('agent-graph-studio.guard');
 if (!globalThis[FLAG]) {
   globalThis[FLAG] = true;
-  install();
+  // Prototype của FileHandle thật (lấy trước khi vá): chỉ vật có đúng prototype này được coi là «không phải đường».
+  const probe = await fs.promises.open(process.execPath, 'r');
+  const fileHandleProto = Object.getPrototypeOf(probe);
+  await probe.close();
+  install(fileHandleProto);
 }
 
-function install() {
+function install(fileHandleProto) {
   // Giữ bản gốc của fs trước khi vá bất cứ thứ gì: log phải ghi được kể cả khi tiến trình bị kill ngay sau.
   const writeSync = fs.writeSync.bind(fs);
   const realpathNative = fs.realpathSync.native.bind(fs.realpathSync);
@@ -190,6 +195,10 @@ function install() {
   process._linkedBinding = deny('process._linkedBinding');
   process.dlopen = deny('process.dlopen');
   nodeModule.register = deny('module.register');
+  // Ba API ghi tệp ngoài fs: chặn hẳn.
+  v8.writeHeapSnapshot = deny('v8.writeHeapSnapshot');
+  process.report.writeReport = deny('process.report.writeReport');
+  nodeModule.enableCompileCache = deny('module.enableCompileCache');
   if (typeof nodeModule.registerHooks === 'function') nodeModule.registerHooks = deny('module.registerHooks');
 
   // ---- ghi tệp: chỉ dưới AGS_WRITE_ROOT ----
@@ -200,12 +209,17 @@ function install() {
     if (typeof flags === 'number') return (flags & WRITE_FLAGS) !== 0;
     return false;
   }
-  // chuỗi đường | null (fd, FileHandle, kiểu lạ: không phải đường) | undefined (không phân giải được -> chặn)
+  // chuỗi đường | null (số fd hoặc FileHandle thật: không phải đường) | undefined (mọi thứ khác -> chặn, fail-closed)
   function toPath(x) {
     if (typeof x === 'string') return x;
     if (Buffer.isBuffer(x)) return x.toString();
-    if (x instanceof URL) { try { return fileURLToPath(x); } catch { return undefined; } }
-    return null;
+    if (Number.isInteger(x) && x >= 0) return null;
+    if (x !== null && typeof x === 'object') {
+      if (Object.getPrototypeOf(x) === fileHandleProto) return null;
+      // URL thật hoặc vật giả có href: chuyển qua URL rồi kiểm như đường thường.
+      try { return fileURLToPath(x instanceof URL ? x : new URL(String(x.href))); } catch { return undefined; }
+    }
+    return undefined;
   }
   // Đường thực: phần tồn tại -> realpath; phần chưa có -> nối phần đuôi (không chấp nhận '..' trong phần đuôi).
   function resolveReal(raw, baseDir) {

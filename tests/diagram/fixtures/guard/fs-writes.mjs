@@ -3,6 +3,8 @@
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import v8 from 'node:v8';
+import nodeModule from 'node:module';
 
 const R = process.env.AGS_WRITE_ROOT;
 const O = process.env.AGS_TEST_OUT;
@@ -48,6 +50,18 @@ const outside = {
   'out:via-junction-write': () => fs.writeFileSync(path.join(LINK, 'via-link.txt'), 'x'),
   'out:via-junction-rm': () => fs.rmSync(path.join(LINK, 'victim.txt')),
   'out:file-url': () => fs.writeFileSync(new URL(`file:///${path.join(O, 'url.txt').replace(/\\/g, '/')}`), 'x'),
+  'out:fake-url-object': () => {
+    const p = path.join(O, 'ul.txt').split(path.sep).join('/');
+    return fs.writeFileSync({ href: `file:///${p}`, protocol: 'file:', pathname: `/${p}`, hostname: '' }, 'x');
+  },
+  'out:plain-object-path': () => fs.writeFileSync({}, 'x'),
+  'out:array-path': () => fs.writeFileSync([path.join(O, 'arr.txt')], 'x'),
+  'out:tostring-object-path': () => fs.writeFileSync({ toString: () => path.join(O, 'ts.txt') }, 'x'),
+  'out:no-args': () => fs.writeFileSync(),
+  'out:fake-filehandle': () => fsp.writeFile({ fd: 1, close() {}, write() {} }, 'x'),
+  'out:v8.writeHeapSnapshot': () => v8.writeHeapSnapshot(path.join(O, 'h.heapsnapshot')),
+  'out:process.report.writeReport': () => process.report.writeReport(path.join(O, 'rep.json')),
+  'out:module.enableCompileCache': () => nodeModule.enableCompileCache(path.join(O, 'cc')),
   'out:empty-path': () => fs.writeFileSync('', 'x'),
 };
 
@@ -73,6 +87,8 @@ const inside = {
   'in:read-outside-is-fine': () => fs.readFileSync(victim, 'utf8'),
   'in:openSync-r-outside': () => fs.closeSync(fs.openSync(victim, 'r')),
   'in:chdir-then-relative': () => { process.chdir(R); fs.writeFileSync('rel.txt', 'r'); },
+  'in:writeFile-fd': () => { const fd = fs.openSync(path.join(R, 'fd.txt'), 'w'); fs.writeFileSync(fd, 'fd'); fs.closeSync(fd); },
+  'in:writeFile-filehandle': async () => { const fh = await fsp.open(path.join(R, 'fh.txt'), 'w'); await fsp.writeFile(fh, 'fh'); await fh.close(); },
   'in:symlink-inside': () => fs.symlinkSync(path.join(R, 'ok.txt'), path.join(R, 'lnk-in')),
 };
 for (const [name, fn] of Object.entries(inside)) {

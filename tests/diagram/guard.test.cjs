@@ -267,10 +267,12 @@ test('guard_fs_write_only_under_write_root', () => {
   assert.equal(r.status, 0, r.stderr);
   const out = JSON.parse(r.stdout);
   const outs = Object.keys(out).filter((k) => k.startsWith('out:'));
-  assert.ok(outs.length >= 35, `chỉ ${outs.length} ca ghi ngoài`);
+  assert.ok(outs.length >= 45, `chỉ ${outs.length} ca ghi ngoài`);
   for (const k of outs) {
     if (!junction && k.includes('junction')) continue;
-    assert.equal(out[k], 'AGS_BLOCKED:fs-write', k);
+    // ba API ghi ngoài fs bị chặn hẳn, mang tên riêng; còn lại là fs-write
+    const own = /^out:(v8\.|process\.report\.|module\.enableCompileCache)/.test(k);
+    assert.equal(out[k], own ? `AGS_BLOCKED:${k.slice(4)}` : 'AGS_BLOCKED:fs-write', k);
   }
   // không ca nào chạm được tệp/thư mục ngoài
   assert.deepEqual(fs.readdirSync(O).sort(), before, 'thư mục ngoài bị đổi');
@@ -284,7 +286,7 @@ test('guard_fs_write_only_under_write_root', () => {
   }
   assert.ok(!String(out['in:symlink-inside']).includes('AGS_BLOCKED'));
   assert.ok(fs.existsSync(path.join(R, 'rel.txt')));
-  const logged = r.lines.filter((l) => l.blocked === 'fs-write').length;
+  const logged = r.lines.length;
   assert.equal(logged, outs.filter((k) => junction || !k.includes('junction')).length);
 });
 
