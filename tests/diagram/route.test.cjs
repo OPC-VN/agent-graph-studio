@@ -237,3 +237,15 @@ test('skill_md_matches_route_table_and_contract', () => {
   assert.match(text, /chia sẻ hay gửi sơ đồ ra ngoài máy/);
   assert.match(text, /AGS_DIAGRAM_OUT/);
 });
+
+test('route_out_of_scope_matches_whole_words_only', () => {
+  // «logout» không phải «logo»; «logon» và «mindset» cũng không trúng từ khoá ngoài phạm vi.
+  assert.equal(route('luồng logout người dùng').type, 'sequence');
+  for (const text of ['luồng logout người dùng', 'màn hình logon', 'mindset của đội', 'bản mô tả pdfs']) {
+    assert.notEqual(route(text).id, 'out-of-scope', text);
+  }
+  // Câu không trúng loại nào vẫn ra mặc định, không phải out-of-scope.
+  assert.equal(route('xin chào').why, 'mặc định');
+  // Trọn từ vẫn trúng, kể cả viết hoa và hết câu.
+  for (const text of ['Vẽ LOGO hãng', 'cần mind map', 'xuất file PDF']) assert.equal(route(text).id, 'out-of-scope', text);
+});

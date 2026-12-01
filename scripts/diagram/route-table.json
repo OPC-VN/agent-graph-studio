@@ -28,7 +28,7 @@
   },
   {
     "id": "sequence",
-    "keywords": ["tuần tự", "sequence", "đăng nhập", "login", "oauth", "chuỗi gọi", "gọi api", "api call", "request", "dịch vụ", "handshake"],
+    "keywords": ["tuần tự", "sequence", "đăng nhập", "đăng xuất", "login", "logout", "oauth", "chuỗi gọi", "gọi api", "api call", "request", "dịch vụ", "handshake"],
     "engine": "archify",
     "type": "sequence",
     "layout": "archify-auto",

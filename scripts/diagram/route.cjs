@@ -26,8 +26,12 @@ function normalize(text) {
 }
 
 const ARCH_WORDS = ['kien truc', 'microservice', 'thanh phan', 'service', 'architecture', 'component'];
-const startsWord = (haystack, kw) => new RegExp(`(^|[^a-z0-9])${kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(haystack);
+const escapeRe = (kw) => kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const startsWord = (haystack, kw) => new RegExp(`(^|[^a-z0-9])${escapeRe(kw)}`).test(haystack);
 const score = (haystack, row) => row.keywords.filter((k) => startsWord(haystack, normalize(k))).length;
+// Khớp trọn từ (cả hai đầu): dùng cho từ khoá ngoài phạm vi để «logo» không trúng «logout».
+const wholeWord = (haystack, kw) => new RegExp(`(^|[^a-z0-9])${escapeRe(kw)}($|[^a-z0-9])`).test(haystack);
+const scoreWhole = (haystack, row) => row.keywords.filter((k) => wholeWord(haystack, normalize(k))).length;
 
 // Câu có số > ngưỡng ELK đi cùng từ về kiến trúc/thành phần/service (ELK chỉ tự bật khi > ngưỡng, nên 16 vẫn là «nhỏ»).
 function hasBigNumber(haystack) {
@@ -52,12 +56,12 @@ function route(text) {
   }
   const abs = (row) => (row.example ? path.join(ROOT, row.example) : null);
   const bestScore = best ? scores.get(best.id) : 0;
-  const oos = OUT_OF_SCOPE.map((o) => ({ ...o, s: score(h, o) })).filter((o) => o.s > 0).sort((a, b) => b.s - a.s)[0];
+  const oos = OUT_OF_SCOPE.map((o) => ({ ...o, s: scoreWhole(h, o) })).filter((o) => o.s > 0).sort((a, b) => b.s - a.s)[0];
   const mermaid = best && best.id === MERMAID;
-  if (mermaid || (oos && oos.s >= bestScore)) {
+  if (mermaid || (oos && oos.s > 0 && oos.s >= bestScore)) {
     const alternatives = ROUTE_TABLE.filter((r) => r.id !== MERMAID && scores.get(r.id) > 0)
       .sort((a, b) => scores.get(b.id) - scores.get(a.id)).map((r) => r.id);
-    const why = mermaid && !(oos && oos.s >= bestScore) ? best.why : oos.why;
+    const why = mermaid && !(oos && oos.s > 0 && oos.s >= bestScore) ? best.why : oos.why;
     return { id: 'out-of-scope', type: null, layout: 'n/a', why, example: null, alternatives };
   }
   if (!best) {
