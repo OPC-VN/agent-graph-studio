@@ -1,0 +1,11 @@
+{
+  "name": "agent-graph-studio",
+  "version": "0.1.0",
+  "description": "Internal fixed-scope technical and workflow views for OpcOS",
+  "skills": "./skills/",
+  "keywords": [],
+  "author": {
+    "name": "Duc Nguyen"
+  },
+  "license": "MIT"
+}

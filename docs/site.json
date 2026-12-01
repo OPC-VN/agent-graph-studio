@@ -1,0 +1,7 @@
+{
+  "name": "Agent Graph Studio",
+  "tagline": "Evidence-linked local technical and workflow views",
+  "languages": ["en", "vi"],
+  "private": true,
+  "publishable": false
+}
