@@ -207,7 +207,8 @@ test('skill_md_matches_route_table_and_contract', () => {
   const text = fs.readFileSync(path.join(skillDir, 'SKILL.md'), 'utf8');
   const fm = /^---\r?\nname: diagram-design\r?\ndescription: "([^"]+)"\r?\n---/.exec(text);
   assert.ok(fm, 'frontmatter name + description');
-  assert.match(fm[1], /^Use when the user asks for a diagram from a free-form description/);
+  assert.match(fm[1], /^Use when the user asks to draw or create a diagram from a free-form description/);
+  assert.match(fm[1], /even when no output format is named/);
   assert.match(fm[1], /Not for scanning a repository \(ags-technical, ags-business\)/);
   assert.ok(fm[1].length <= 1024);
   // Bảng tình huống: đúng 12 dòng dữ liệu, mỗi loại trong route-table xuất hiện trong bảng.

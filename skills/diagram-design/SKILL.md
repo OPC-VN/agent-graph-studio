@@ -1,6 +1,6 @@
 ---
 name: diagram-design
-description: "Use when the user asks for a diagram from a free-form description - system design, architecture, flowchart, process or workflow, sequence, ERD, state machine, data pipeline, class, tree, timeline, waterfall - and wants a self-contained offline HTML page plus SVG and PNG images. Not for scanning a repository (ags-technical, ags-business), Mermaid rendering, mind maps or whiteboards."
+description: "Use when the user asks to draw or create a diagram from a free-form description - system design, architecture, flowchart, process or workflow, sequence, ERD, state machine, data pipeline, class, tree, timeline, waterfall - for a document, slide, review or chat, even when no output format is named; it produces a self-contained offline HTML page plus SVG and PNG images. Not for scanning a repository (ags-technical, ags-business), mind maps or whiteboards, or when the user explicitly asks for Mermaid code."
 ---
 
 # Sơ đồ tự do (diagram-design)
