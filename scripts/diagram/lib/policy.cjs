@@ -27,7 +27,7 @@ function joinPath(parts) {
 // Liên kết hợp lệ: đường tương đối nằm trong thư mục đích, hoặc https://.
 function linkProblem(value) {
   if (typeof value !== 'string') return 'không phải chuỗi';
-  const v = value.replace(/[\u0000- ]+/g, (m, off) => (off === 0 ? '' : '')).trim();
+  const v = value.replace(/[\u0000- ]/g, ''); // trình duyệt bỏ khoảng trắng, tab, xuống dòng khi đọc scheme
   if (/^https:\/\//i.test(v)) return null;
   if (/^[a-z][a-z0-9+.-]*:/i.test(v)) return `scheme không cho phép (${v.split(':')[0].toLowerCase()}:)`;
   if (/^[\\/]/.test(v)) return 'đường tuyệt đối hoặc // không cho phép';
