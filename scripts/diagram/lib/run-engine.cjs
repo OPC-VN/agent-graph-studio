@@ -43,7 +43,7 @@ function killTree(pid, child) {
 
 // runEngine(args, { timeoutMs, allowSpawn, cwd, enginePath, vendorRoot })
 // cwd (tuỳ chọn, phải có sẵn) = cwd của engine VÀ vùng ghi duy nhất; engine chỉ ghi được dưới đó.
-// enginePath/vendorRoot chỉ là đường thử cho test; lớp bọc thật không truyền.
+// enginePath: mặc định engine Archify; png.mjs (TK6) truyền đường của nó. vendorRoot chỉ là đường thử cho test.
 // -> { code: number | 'TIMEOUT' | 'SPAWN_ERROR' | 'SIGNAL:<tên>', stdout, stderr, blocked }
 async function runEngine(args, opts = {}) {
   const {

@@ -231,11 +231,12 @@ test('export refuses to overwrite, bad spec, missing html, png/both formats', as
     const noHtml = await exportDiagram({ spec: spec('lifecycle'), html: path.join(dir, 'nope.html'), format: 'svg', theme: 'dark' });
     assert.equal(noHtml.exitCode, 2);
     assert.equal(noHtml.errors[0].code, 'E_HTML_MISSING');
-    for (const format of ['png', 'both']) {
-      const p = await exportDiagram({ spec: spec('lifecycle'), html: b.outputs[0].path, format, theme: 'dark' });
-      assert.equal(p.exitCode, 2, format);
-      assert.equal(p.errors[0].code, 'E_FORMAT_UNAVAILABLE');
-    }
+    // PNG: đích đã có -> mã 3 trước khi mở trình duyệt (PNG thật do tests/diagram/png.test.cjs kiểm).
+    fs.writeFileSync(path.join(dir, 'lc-dark.png'), 'cu');
+    const pngExists = await exportDiagram({ spec: spec('lifecycle'), html: b.outputs[0].path, format: 'png', theme: 'dark' });
+    assert.equal(pngExists.exitCode, 3);
+    assert.equal(pngExists.errors[0].code, 'E_EXISTS');
+    assert.equal(fs.readFileSync(path.join(dir, 'lc-dark.png'), 'utf8'), 'cu');
     const badFmt = await exportDiagram({ spec: spec('lifecycle'), html: b.outputs[0].path, format: 'gif' });
     assert.equal(badFmt.exitCode, 64);
   } finally { rm(dir); }

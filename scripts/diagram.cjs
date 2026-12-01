@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 // Phân lệnh diagram: build | export (| route, do TK8). Mã thoát theo hợp đồng bàn giao của PLAN
-// (0 đạt · 2 đặc tả sai · 3 đích đã có · 5 engine lỗi · 6 vi phạm chính sách · 64 sai cú pháp).
+// (0 đạt · 2 đặc tả sai · 3 đích đã có · 4 thiếu trình duyệt (PNG) · 5 engine lỗi · 6 vi phạm chính sách · 64 sai cú pháp).
 const { build } = require('./diagram/build.cjs');
 const { exportDiagram } = require('./diagram/export.cjs');
 const { defaultOutDir } = require('./diagram/lib/paths.cjs');
