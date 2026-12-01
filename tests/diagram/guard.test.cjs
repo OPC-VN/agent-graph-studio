@@ -33,7 +33,7 @@ function makeVendor(names, base = tmpDir(), dirName = 'vendor') {
 }
 
 // Chạy một script dưới guard đúng như runEngine sẽ làm (NODE_OPTIONS=--import=<file URL>).
-function runGuarded(script, { vendorRoot, guard = guardPath, extraEnv = {}, writeRoot = tmpDir() } = {}) {
+function runGuarded(script, { vendorRoot, guard = guardPath, extraEnv = {}, writeRoot = tmpDir(), cwd } = {}) {
   const log = path.join(tmpDir(), 'guard.log');
   const env = {
     SystemRoot: process.env.SystemRoot || '',
@@ -45,7 +45,7 @@ function runGuarded(script, { vendorRoot, guard = guardPath, extraEnv = {}, writ
     AGS_WRITE_ROOT: writeRoot,
     ...extraEnv,
   };
-  const r = spawnSync(process.execPath, [script], { env, encoding: 'utf8', timeout: 60000 });
+  const r = spawnSync(process.execPath, [script], { env, encoding: 'utf8', timeout: 60000, cwd });
   const lines = fs.existsSync(log)
     ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))
     : [];
@@ -64,10 +64,11 @@ test('guard_blocks_each_api', () => {
   assert.equal(r.status, 0, r.stderr);
   const out = JSON.parse(r.stdout);
   const apis = Object.keys(out);
-  assert.ok(apis.length >= 31, `chỉ ${apis.length} API được thử`);
-  for (const api of apis) assert.equal(out[api], `AGS_BLOCKED:${api}`, api);
+  assert.ok(apis.length >= 34, `chỉ ${apis.length} API được thử`);
+  // khoá 'tên#biến thể': cùng API, đường gọi khác
+  for (const api of apis) assert.equal(out[api], `AGS_BLOCKED:${api.split('#')[0]}`, api);
   // log: đúng một dòng cho mỗi API, mang pid của tiến trình này
-  assert.deepEqual(r.lines.map((l) => l.blocked).sort(), [...apis].sort());
+  assert.deepEqual(r.lines.map((l) => l.blocked).sort(), apis.map((a) => a.split('#')[0]).sort());
   for (const l of r.lines) assert.equal(typeof l.pid, 'number');
 });
 
@@ -263,16 +264,16 @@ test('guard_fs_write_only_under_write_root', () => {
   extraEnv.AGS_TEST_LINK = path.join(R, 'link');
   const before = fs.readdirSync(O).sort();
 
-  const r = runGuarded(path.join(vendorRoot, 'fs-writes.mjs'), { vendorRoot, writeRoot: R, extraEnv });
+  const r = runGuarded(path.join(vendorRoot, 'fs-writes.mjs'), { vendorRoot, writeRoot: R, extraEnv, cwd: R });
   assert.equal(r.status, 0, r.stderr);
   const out = JSON.parse(r.stdout);
   const outs = Object.keys(out).filter((k) => k.startsWith('out:'));
-  assert.ok(outs.length >= 45, `chỉ ${outs.length} ca ghi ngoài`);
+  assert.ok(outs.length >= 60, `chỉ ${outs.length} ca ghi ngoài`);
   for (const k of outs) {
     if (!junction && k.includes('junction')) continue;
     // ba API ghi ngoài fs bị chặn hẳn, mang tên riêng; còn lại là fs-write
-    const own = /^out:(v8\.|process\.report\.|module\.enableCompileCache)/.test(k);
-    assert.equal(out[k], own ? `AGS_BLOCKED:${k.slice(4)}` : 'AGS_BLOCKED:fs-write', k);
+    const own = /^out:(v8\.|process\.|module\.|trace_events\.|crypto\.|builtin:)/.test(k);
+    assert.equal(out[k], own ? `AGS_BLOCKED:${k.slice(4).replace(/-(import|require|getBuiltinModule)$/, '')}` : 'AGS_BLOCKED:fs-write', k);
   }
   // không ca nào chạm được tệp/thư mục ngoài
   assert.deepEqual(fs.readdirSync(O).sort(), before, 'thư mục ngoài bị đổi');
@@ -281,6 +282,7 @@ test('guard_fs_write_only_under_write_root', () => {
   // ghi trong vùng vẫn chạy
   for (const k of Object.keys(out).filter((x) => x.startsWith('in:') && x !== 'in:symlink-inside')) {
     assert.ok(!String(out[k]).includes('AGS_BLOCKED'), `${k}: ${out[k]}`);
+    if (k === 'in:stateful-url-getter-uses-checked-path-only') continue;
     if (k === 'in:read-outside-is-fine') assert.equal(out[k], 'victim');
     else assert.equal(out[k], 'ok', k);
   }

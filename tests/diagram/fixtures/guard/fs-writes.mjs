@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import v8 from 'node:v8';
-import nodeModule from 'node:module';
+import nodeModule, { createRequire } from 'node:module';
+import traceEvents from 'node:trace_events';
+import crypto from 'node:crypto';
 
 const R = process.env.AGS_WRITE_ROOT;
 const O = process.env.AGS_TEST_OUT;
@@ -62,6 +64,27 @@ const outside = {
   'out:v8.writeHeapSnapshot': () => v8.writeHeapSnapshot(path.join(O, 'h.heapsnapshot')),
   'out:process.report.writeReport': () => process.report.writeReport(path.join(O, 'rep.json')),
   'out:module.enableCompileCache': () => nodeModule.enableCompileCache(path.join(O, 'cc')),
+  // URL giả tách đôi: href trỏ vào R, pathname trỏ ra O (Node ghi theo pathname)
+  'out:split-url-object': () => {
+    const o = path.join(O, 'split.txt').split(path.sep).join('/');
+    const r = path.join(R, 'in.txt').split(path.sep).join('/');
+    return fs.writeFileSync({ href: `file:///${r}`, protocol: 'file:', pathname: `/${o}`, hostname: '' }, 'x');
+  },
+  'out:process.chdir': () => process.chdir(O),
+  'out:process.report.directory=': () => { process.report.directory = O; },
+  'out:process.report.filename=': () => { process.report.filename = 'x.json'; },
+  'out:process.report.reportOnUncaughtException=': () => { process.report.reportOnUncaughtException = true; },
+  'out:process.report.reportOnFatalError=': () => { process.report.reportOnFatalError = true; },
+  'out:process.report.reportOnSignal=': () => { process.report.reportOnSignal = true; },
+  'out:process.report.signal=': () => { process.report.signal = 'SIGUSR2'; },
+  'out:v8.setHeapSnapshotNearHeapLimit': () => v8.setHeapSnapshotNearHeapLimit(1),
+  'out:trace_events.createTracing': () => traceEvents.createTracing({ categories: ['node'] }),
+  'out:crypto.setEngine': () => crypto.setEngine('x'),
+  'out:fs.mkdtempDisposableSync': () => fs.mkdtempDisposableSync(path.join(O, 'd-')),
+  'out:builtin:sqlite-import': async () => { await import('node:sqlite'); },
+  'out:builtin:wasi-import': async () => { await import('node:wasi'); },
+  'out:builtin:sqlite-require': () => createRequire(import.meta.url)('node:sqlite'),
+  'out:builtin:sqlite-getBuiltinModule': () => process.getBuiltinModule('node:sqlite'),
   'out:empty-path': () => fs.writeFileSync('', 'x'),
 };
 
@@ -86,7 +109,18 @@ const inside = {
   'in:rmSync-recursive': () => fs.rmSync(path.join(R, 'sub'), { recursive: true }),
   'in:read-outside-is-fine': () => fs.readFileSync(victim, 'utf8'),
   'in:openSync-r-outside': () => fs.closeSync(fs.openSync(victim, 'r')),
-  'in:chdir-then-relative': () => { process.chdir(R); fs.writeFileSync('rel.txt', 'r'); },
+  'in:relative-write-cwd-is-root': () => fs.writeFileSync('rel.txt', 'r'),
+  // getter có trạng thái: lần đọc đầu trả đường trong R, lần sau trả đường ngoài; guard chỉ đọc một lần rồi dùng chuỗi đã kiểm
+  'in:stateful-url-getter-uses-checked-path-only': () => {
+    let n = 0;
+    const inR = path.join(R, 'sg.txt').split(path.sep).join('/');
+    const inO = path.join(O, 'sg.txt').split(path.sep).join('/');
+    const u = Object.create(URL.prototype, {
+      protocol: { get: () => 'file:' }, hostname: { get: () => '' }, href: { get: () => `file:///${inR}` },
+      pathname: { get: () => `/${n++ === 0 ? inR : inO}` },
+    });
+    try { fs.writeFileSync(u, 'x'); } catch (e) { if (String(e.message).includes('AGS_BLOCKED')) throw e; }
+  },
   'in:writeFile-fd': () => { const fd = fs.openSync(path.join(R, 'fd.txt'), 'w'); fs.writeFileSync(fd, 'fd'); fs.closeSync(fd); },
   'in:writeFile-filehandle': async () => { const fh = await fsp.open(path.join(R, 'fh.txt'), 'w'); await fsp.writeFile(fh, 'fh'); await fh.close(); },
   'in:symlink-inside': () => fs.symlinkSync(path.join(R, 'ok.txt'), path.join(R, 'lnk-in')),

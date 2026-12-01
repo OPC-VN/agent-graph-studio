@@ -22,6 +22,8 @@ import inspector from 'node:inspector';
 import inspectorPromises from 'node:inspector/promises';
 import { fileURLToPath } from 'node:url';
 import v8 from 'node:v8';
+import traceEvents from 'node:trace_events';
+import crypto from 'node:crypto';
 
 const FLAG = Symbol.for('agent-graph-studio.guard');
 if (!globalThis[FLAG]) {
@@ -194,11 +196,38 @@ function install(fileHandleProto) {
   process.binding = deny('process.binding');
   process._linkedBinding = deny('process._linkedBinding');
   process.dlopen = deny('process.dlopen');
-  nodeModule.register = deny('module.register');
-  // Ba API ghi tệp ngoài fs: chặn hẳn.
+  // API ghi tệp / đổi môi trường ngoài fs: chặn hẳn.
   v8.writeHeapSnapshot = deny('v8.writeHeapSnapshot');
+  v8.setHeapSnapshotNearHeapLimit = deny('v8.setHeapSnapshotNearHeapLimit');
   process.report.writeReport = deny('process.report.writeReport');
   nodeModule.enableCompileCache = deny('module.enableCompileCache');
+  traceEvents.createTracing = deny('trace_events.createTracing');
+  process.chdir = deny('process.chdir');
+  if (typeof crypto.setEngine === 'function') crypto.setEngine = deny('crypto.setEngine');
+  // Cấu hình báo cáo lỗi của Node (thư mục, tên tệp, kích hoạt khi lỗi/tín hiệu): chỉ đọc, không đặt được.
+  for (const key of ['directory', 'filename', 'signal', 'reportOnFatalError', 'reportOnSignal', 'reportOnUncaughtException']) {
+    const desc = Object.getOwnPropertyDescriptor(process.report, key);
+    if (desc && desc.set) Object.defineProperty(process.report, key, { ...desc, set: deny(`process.report.${key}=`) });
+  }
+  // UDP: lớp Socket dựng thẳng (không qua createSocket) chỉ mở cổng ở bind/send/connect.
+  for (const m of ['bind', 'send', 'connect']) dgram.Socket.prototype[m] = deny(`dgram.Socket.${m}`);
+  // Module dựng sẵn tự ghi tệp ngoài fs (sqlite tạo CSDL; wasi ghi qua preopens): chặn nạp bằng require, import và process.getBuiltinModule.
+  const BANNED_BUILTINS = new Set(['sqlite', 'wasi']);
+  const bareId = (id) => String(id).replace(/^node:/, '');
+  if (typeof nodeModule.registerHooks === 'function') {
+    nodeModule.registerHooks({
+      resolve(specifier, context, nextResolve) {
+        if (BANNED_BUILTINS.has(bareId(specifier))) blocked(`builtin:${bareId(specifier)}`);
+        return nextResolve(specifier, context);
+      },
+    });
+  }
+  const origGetBuiltinModule = process.getBuiltinModule;
+  process.getBuiltinModule = function agsGetBuiltinModule(id) {
+    if (BANNED_BUILTINS.has(bareId(id))) blocked(`builtin:${bareId(id)}`);
+    return origGetBuiltinModule.call(this, id);
+  };
+  nodeModule.register = deny('module.register');
   if (typeof nodeModule.registerHooks === 'function') nodeModule.registerHooks = deny('module.registerHooks');
 
   // ---- ghi tệp: chỉ dưới AGS_WRITE_ROOT ----
@@ -209,15 +238,15 @@ function install(fileHandleProto) {
     if (typeof flags === 'number') return (flags & WRITE_FLAGS) !== 0;
     return false;
   }
-  // chuỗi đường | null (số fd hoặc FileHandle thật: không phải đường) | undefined (mọi thứ khác -> chặn, fail-closed)
+  // chuỗi đường | null (số fd hoặc FileHandle thật: không phải đường) | undefined (mọi thứ khác -> chặn, fail-closed).
+  // Chỉ nhận URL thật (instanceof URL); vật giả có href/pathname bị chặn. Bên gọi thay đối số bằng chuỗi đã kiểm.
   function toPath(x) {
     if (typeof x === 'string') return x;
     if (Buffer.isBuffer(x)) return x.toString();
     if (Number.isInteger(x) && x >= 0) return null;
     if (x !== null && typeof x === 'object') {
       if (Object.getPrototypeOf(x) === fileHandleProto) return null;
-      // URL thật hoặc vật giả có href: chuyển qua URL rồi kiểm như đường thường.
-      try { return fileURLToPath(x instanceof URL ? x : new URL(String(x.href))); } catch { return undefined; }
+      if (x instanceof URL) { try { return fileURLToPath(x); } catch { return undefined; } }
     }
     return undefined;
   }
@@ -245,28 +274,33 @@ function install(fileHandleProto) {
     const real = resolveReal(raw, baseDir);
     return real !== null && (real === WRITE_ROOT || isUnder(WRITE_ROOT, real));
   }
-  const one = (i) => (a) => [[a[i]]];
+  // extract(args) -> danh sách [chỉ số đối số là đường, 'linkdir'?]; 'linkdir' = tương đối so với thư mục chứa liên kết (symlink).
+  const one = (i) => () => [[i]];
   const FS_WRITE = {
-    writeFile: one(0), appendFile: one(0), mkdir: one(0), mkdtemp: one(0), rm: one(0), rmdir: one(0), unlink: one(0),
+    writeFile: one(0), appendFile: one(0), mkdir: one(0), mkdtemp: one(0), mkdtempDisposable: one(0), rm: one(0), rmdir: one(0), unlink: one(0),
     truncate: one(0), utimes: one(0), lutimes: one(0), chmod: one(0), lchmod: one(0), chown: one(0), lchown: one(0),
-    open: (a) => (isWriteFlags(typeof a[1] === 'function' ? 'r' : a[1] ?? 'r') ? [[a[0]]] : []),
-    createWriteStream: (a) => (a[1] && typeof a[1] === 'object' && a[1].fd !== undefined ? [] : [[a[0]]]),
-    rename: (a) => [[a[0]], [a[1]]],
-    link: (a) => [[a[0]], [a[1]]],
+    open: (a) => (isWriteFlags(typeof a[1] === 'function' ? 'r' : a[1] ?? 'r') ? [[0]] : []),
+    createWriteStream: (a) => (a[1] && typeof a[1] === 'object' && a[1].fd !== undefined ? [] : [[0]]),
+    rename: () => [[0], [1]],
+    link: () => [[0], [1]],
     copyFile: one(1),
     cp: one(1),
-    // đích symlink (tương đối so với thư mục chứa liên kết) cũng phải nằm trong vùng, kẻo tạo liên kết treo rồi ghi xuyên ra ngoài
-    symlink: (a) => {
-      const link = toPath(a[1]);
-      const linkDir = typeof link === 'string' ? path.dirname(path.resolve(link)) : undefined;
-      return [[a[1]], [a[0], linkDir]];
-    },
+    // đích symlink cũng phải nằm trong vùng, kẻo tạo liên kết treo rồi ghi xuyên ra ngoài
+    symlink: () => [[1], [0, 'linkdir']],
   };
   function wrapWrite(target, name, extract) {
     const orig = target[name];
     if (typeof orig !== 'function') return;
     target[name] = function agsFsWrite(...a) {
-      for (const [p, baseDir] of extract(a)) if (!writableUnderRoot(p, baseDir)) blocked('fs-write');
+      let linkDir;
+      for (const [i, rel] of extract(a)) {
+        const raw = toPath(a[i]);
+        if (raw === null) continue;
+        if (raw === undefined || raw === '' || !WRITE_ROOT) blocked('fs-write');
+        if (!writableUnderRoot(raw, rel === 'linkdir' ? linkDir : undefined)) blocked('fs-write');
+        if (i === 1 && extract === FS_WRITE.symlink) linkDir = path.dirname(path.resolve(raw));
+        a[i] = raw; // dùng đúng chuỗi đã kiểm, không để vật có getter trả giá trị khác ở lần đọc sau
+      }
       return orig.apply(this, a);
     };
   }

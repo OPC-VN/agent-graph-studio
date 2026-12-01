@@ -7,7 +7,7 @@ import dgram from 'node:dgram';
 import dns, { lookup, resolve4 } from 'node:dns';
 import { lookup as plookup } from 'node:dns/promises';
 import dnsPromises from 'node:dns/promises';
-import { request, get } from 'node:http';
+import http, { request, get } from 'node:http';
 import https from 'node:https';
 import { Worker } from 'node:worker_threads';
 import inspector from 'node:inspector';
@@ -45,6 +45,9 @@ const calls = {
   'inspector.promises.open': () => inspectorPromises.open(0, '127.0.0.1'),
   'process.binding': () => process.binding('tcp_wrap'),
   'process.dlopen': () => process.dlopen({ exports: {} }, 'x.node'),
+  'net.Server.listen#http': () => http.createServer().listen(0, '127.0.0.1'),
+  'dgram.Socket.bind': () => new dgram.Socket('udp4').bind(0),
+  'dgram.Socket.send': () => new dgram.Socket('udp4').send('x', 9, '127.0.0.1'),
   'module.register': () => nodeModule.register('data:text/javascript,'),
 };
 
