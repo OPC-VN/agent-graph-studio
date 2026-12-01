@@ -84,6 +84,17 @@
         "\"><svg onload=\"window.__pwned=1\">",
         "{{constructor.constructor(\"window.__pwned=1\")()}}"
       ]
+    },
+    {
+      "dot": "violet",
+      "title": "<svg onload=P()>",
+      "items": [
+        "\"><svg/onload=P>",
+        "<img src=x onerror=P>",
+        "</script><b>X",
+        "</style><b>Y",
+        "'><a href=javascript:P>"
+      ]
     }
   ]
 }

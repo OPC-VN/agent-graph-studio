@@ -10,11 +10,11 @@
   "lanes": [
     {
       "id": "customer",
-      "label": "Customer"
+      "label": "<svg onload=P()>"
     },
     {
       "id": "agent",
-      "label": "Support agent"
+      "label": "\"><svg/onload=P>"
     }
   ],
   "nodes": [
@@ -23,7 +23,7 @@
       "lane": "customer",
       "col": 0,
       "type": "frontend",
-      "label": "Open ticket",
+      "label": "<img src=x onerror=P>",
       "explanation": "javascript:window.__pwned=1",
       "tag": "</style><script>window.__pwned=1</script>"
     },
@@ -32,7 +32,7 @@
       "lane": "agent",
       "col": 1,
       "type": "backend",
-      "label": "Triage",
+      "label": "</script><b>X",
       "explanation": "\"><svg onload=\"window.__pwned=1\">",
       "tag": "{{constructor.constructor(\"window.__pwned=1\")()}}"
     },
@@ -41,7 +41,7 @@
       "lane": "agent",
       "col": 2,
       "type": "backend",
-      "label": "Resolve",
+      "label": "</style><b>Y",
       "explanation": "<script>window.__pwned=1</script>",
       "tag": "<img src=x onerror=\"window.__pwned=1\">"
     },
@@ -50,7 +50,7 @@
       "lane": "customer",
       "col": 3,
       "type": "frontend",
-      "label": "Confirm fix",
+      "label": "'><a href=javascript:P>",
       "explanation": "javascript:window.__pwned=1",
       "tag": "</style><script>window.__pwned=1</script>"
     }
@@ -59,7 +59,7 @@
     {
       "from": "open",
       "to": "triage",
-      "label": "submit"
+      "label": "<svg onload=P()>"
     },
     {
       "from": "triage",
@@ -68,7 +68,7 @@
     {
       "from": "fix",
       "to": "confirm",
-      "label": "notify"
+      "label": "\"><svg/onload=P>"
     }
   ],
   "cards": [
@@ -81,6 +81,17 @@
         "</style><script>window.__pwned=1</script>",
         "\"><svg onload=\"window.__pwned=1\">",
         "{{constructor.constructor(\"window.__pwned=1\")()}}"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "<svg onload=P()>",
+      "items": [
+        "\"><svg/onload=P>",
+        "<img src=x onerror=P>",
+        "</script><b>X",
+        "</style><b>Y",
+        "'><a href=javascript:P>"
       ]
     }
   ]

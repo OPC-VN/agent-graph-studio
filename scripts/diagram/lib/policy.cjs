@@ -15,6 +15,24 @@ const ATTACK_STRINGS = Object.freeze([
   '{{constructor.constructor("window.__pwned=1")()}}',
 ]);
 
+// Biến thể ngắn của chuỗi tấn công: vừa nhãn nút, làn, cạnh, người tham gia mà engine còn chịu (ràng buộc chiều rộng).
+const ATTACK_STRINGS_SHORT = Object.freeze([
+  '<svg onload=P()>',
+  '"><svg/onload=P>',
+  '<img src=x onerror=P>',
+  '</script><b>X',
+  '</style><b>Y',
+  "'><a href=javascript:P>",
+]);
+
+// Băm SHA-256 (base64) của hai khối <script> thực thi mà template Archify (vendor/archify, pin d6b0f71f2, archify 3.3.2)
+// sinh ra: 1.104 và 488.387 byte UTF-8, giống hệt ở mọi loại sơ đồ và mọi nội dung đặc tả (đo ở 11 đặc tả).
+// Vendor khai `-text` (giữ byte) nên băm không đổi theo EOL. Đổi vendor/template thì đo và cập nhật hằng này.
+const TEMPLATE_SCRIPT_HASHES = Object.freeze([
+  '2bHRpy6NCJnBMLP1uWLpzCNclUMg79W5Fzj8fNLlOAI=',
+  'qxzet9s7LHB2xdM8mJXvM9s1bxS+cI2W71qnkKzEeYg=',
+]);
+
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 // ['components', 0, 'brand'] -> 'components[0].brand'
@@ -27,7 +45,12 @@ function joinPath(parts) {
 // Liên kết hợp lệ: đường tương đối nằm trong thư mục đích, hoặc https://.
 function linkProblem(value) {
   if (typeof value !== 'string') return 'không phải chuỗi';
-  const v = value.replace(/[\u0000- ]/g, ''); // trình duyệt bỏ khoảng trắng, tab, xuống dòng khi đọc scheme
+  let v = value;
+  // Giải mã %-encoding (tối đa 3 lớp) trước khi xét scheme và '..': %2e%2e/x.html là '..'. Mã % hỏng thì xét nguyên văn.
+  for (let i = 0; i < 3 && /%[0-9a-f]{2}/i.test(v); i += 1) {
+    try { v = decodeURIComponent(v); } catch { break; }
+  }
+  v = v.replace(/[\u0000- ]/g, ''); // trình duyệt bỏ khoảng trắng, tab, xuống dòng khi đọc scheme
   if (/^https:\/\//i.test(v)) return null;
   if (/^[a-z][a-z0-9+.-]*:/i.test(v)) return `scheme không cho phép (${v.split(':')[0].toLowerCase()}:)`;
   if (/^[\\/]/.test(v)) return 'đường tuyệt đối hoặc // không cho phép';
@@ -159,8 +182,8 @@ function checkHtml(html) {
       strongCsp = /(?:^|;)\s*connect-src\s+'none'\s*(?:;|$)/i.test(csp) && /(?:^|;)\s*default-src\s+'none'\s*(?:;|$)/i.test(csp);
     }
     if (name === 'meta' && String(attrs['http-equiv'] || '').toLowerCase() === 'refresh') {
-      const m = /url\s*=\s*(.*)$/i.exec(String(attrs.content || ''));
-      if (m && isRemote(m[1].replace(/^["']/, ''))) remote(`<meta refresh> trỏ ra ngoài: ${m[1].slice(0, 80)}`);
+      // Điều hướng không bị CSP chặn: mọi <meta refresh> bị từ chối, dù content có url= hay không.
+      remote(`<meta http-equiv="refresh" content="${String(attrs.content || '').slice(0, 80)}"> bị từ chối (điều hướng)`);
     }
     for (const [k, v] of Object.entries(attrs)) {
       if (URL_ATTRS.has(k)) {
@@ -177,9 +200,18 @@ function checkHtml(html) {
     if (URL_FN_REMOTE_RE.test(css)) remote('url() trỏ ra ngoài trong <style>');
     if (IMPORT_REMOTE_RE.test(css)) remote('@import trỏ ra ngoài trong <style>');
   }
+  // Mã thực thi chỉ được là hai khối của template: băm khác danh sách ghim nghĩa là có script bị chèn.
+  const pinned = new Set(TEMPLATE_SCRIPT_HASHES);
+  executableInlineScripts(text).forEach((code, i) => {
+    const h = sha256b64(code);
+    if (!pinned.has(h)) errors.push({ code: 'E_INJECTED', message: `Khối script thực thi #${i + 1} (${Buffer.byteLength(code, 'utf8')} byte, sha256-${h}) không thuộc template.` });
+  });
+  for (const m of text.matchAll(SCRIPT_RE)) {
+    if (attrValue(m[1], 'src') !== null) errors.push({ code: 'E_INJECTED', message: '<script src> không được phép: mọi script phải nội tuyến và nằm trong danh sách băm của template.' });
+  }
   if (!hasCsp) errors.push({ code: 'E_NO_CSP', message: 'Thiếu thẻ <meta http-equiv="Content-Security-Policy">.' });
   else if (!strongCsp) errors.push({ code: 'E_NO_CSP', message: "CSP thiếu default-src 'none' hoặc connect-src 'none'." });
   return errors;
 }
 
-module.exports = { ATTACK_STRINGS, checkSpec, injectCsp, checkHtml, executableInlineScripts, linkProblem };
+module.exports = { ATTACK_STRINGS, ATTACK_STRINGS_SHORT, TEMPLATE_SCRIPT_HASHES,checkSpec, injectCsp, checkHtml, executableInlineScripts, linkProblem };

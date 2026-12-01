@@ -18,13 +18,26 @@ const { build } = require('../../scripts/diagram/build.cjs');
 const { exportDiagram } = require('../../scripts/diagram/export.cjs');
 const { SUPPORTED_TYPES } = require('../../scripts/diagram/lib/paths.cjs');
 const engineModule = require('../../scripts/diagram/lib/run-engine.cjs');
-const { ATTACK_STRINGS, checkSpec, injectCsp, checkHtml, executableInlineScripts } = require('../../scripts/diagram/lib/policy.cjs');
+const { ATTACK_STRINGS, ATTACK_STRINGS_SHORT, TEMPLATE_SCRIPT_HASHES, checkSpec, injectCsp, checkHtml, executableInlineScripts } = require('../../scripts/diagram/lib/policy.cjs');
 
 const mkOut = () => fs.mkdtempSync(path.join(os.tmpdir(), 'tk5-out-'));
 const rm = (d) => fs.rmSync(d, { recursive: true, force: true });
 const workdirs = () => fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('diagram-design-'));
 const readSpec = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
 const escHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// Dạng đã thoát chấp nhận được của một chuỗi: &lt; &gt; &quot; và dấu nháy đơn thô hoặc &#39;/&#x27;.
+const escForms = (s) => { const e = escHtml(s); return [e, e.replace(/'/g, '&#39;'), e.replace(/'/g, '&#x27;')]; };
+function javascriptUrlAttrs(html) {
+  const found = [];
+  const markup = html.replace(/<script\b[\s\S]*?<\/script\s*>/gi, '').replace(/<!--[\s\S]*?-->/g, '');
+  for (const tag of markup.matchAll(/<([a-zA-Z][\w:-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/g)) {
+    for (const a of tag[2].matchAll(/([^\s=/>"']+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g)) {
+      const value = a[2] !== undefined ? a[2] : a[3] !== undefined ? a[3] : a[4];
+      if (/^(?:href|xlink:href|src|action|formaction)$/i.test(a[1]) && /^javascript:/i.test(value.replace(/[\u0000- ]/g, ''))) found.push(`<${tag[1]} ${a[1]}="${value.slice(0, 40)}">`);
+    }
+  }
+  return found;
+}
 const cspOf = (html) => {
   const m = /<meta http-equiv="Content-Security-Policy" content="([^"]*)">/.exec(html);
   return m ? m[1] : null;
@@ -47,6 +60,9 @@ async function builtHtml(specPath) {
 test('ATTACK_STRINGS has the six agreed strings', () => {
   assert.equal(ATTACK_STRINGS.length, 6);
   assert.ok(ATTACK_STRINGS.every((s) => s.includes('window.__pwned=1')));
+  assert.equal(ATTACK_STRINGS_SHORT.length, 6);
+  // máy dò javascript: không rỗng: bắt thẻ thật, bỏ qua chữ trong aria-label
+  assert.equal(javascriptUrlAttrs('<a href="JavaScript:P">x</a><p aria-label="&lt;a href=javascript:P&gt;">y</p>').length, 1);
 });
 
 test('rejects_network_triggering_fields', async (t) => {
@@ -90,11 +106,12 @@ test('checkSpec flags forbidden fields at any depth and accepts safe specs', () 
   for (const ok of ['child.html', './child.html', 'sub/child.html#frag', 'https://example.com/a']) {
     assert.deepEqual(checkSpec({ nodes: [{ href: ok }] }), [], ok);
   }
-  for (const bad of ['http://example.com', 'javascript:alert(1)', 'JaVaScRiPt:1', ' javascript:1', 'ja\tvascript:1', 'data:text/html,x', 'file:///c:/x', '//evil.invalid/x', '/etc/passwd', '\\\\host\\share', '../up.html', 'a/../../b.html', 'ftp://x', 'C:\\x.html']) {
+  for (const bad of ['%2e%2e/x.html', '%2E%2E%2Fx.html', 'a/%2e%2e/%2e%2e/b.html', '%252e%252e/x.html', 'javascript%3Aalert(1)', 'java%0ascript:1', '%2f%2fevil.invalid/x', 'http://example.com', 'javascript:alert(1)', 'JaVaScRiPt:1', ' javascript:1', 'ja\tvascript:1', 'data:text/html,x', 'file:///c:/x', '//evil.invalid/x', '/etc/passwd', '\\\\host\\share', '../up.html', 'a/../../b.html', 'ftp://x', 'C:\\x.html']) {
     assert.deepEqual(ids({ nodes: [{ href: bad }] }), ['E_LINK_SCHEME@nodes[0].href'], JSON.stringify(bad));
   }
   assert.deepEqual(ids({ nodes: [{ drilldowns: [{ label: 'a', href: 'ok.html' }, { label: 'b', href: 'http://x.invalid/' }, 'javascript:1'] }] }),
     ['E_LINK_SCHEME@nodes[0].drilldowns[1].href', 'E_LINK_SCHEME@nodes[0].drilldowns[2]']);
+  assert.deepEqual(checkSpec({ nodes: [{ href: '100%.html' }, { href: 'a%20b.html' }] }), [], '%-mã hỏng hoặc vô hại: xét nguyên văn, không sập');
   assert.deepEqual(checkSpec(null), []);
   assert.deepEqual(checkSpec('x'), []);
   // chuỗi tấn công trong NHÃN không phải trường cấm
@@ -109,11 +126,17 @@ test('attack_strings_render_as_text', async () => {
       assert.ok(html.includes(escHtml(s)), `${type}: thiếu dạng đã thoát của ${s}`);
       if (/[<>"]/.test(s)) assert.ok(!html.includes(s), `${type}: còn dạng thô của ${s}`);
     }
+    // Biến thể ngắn: có ở nhãn nút/làn/cạnh/người tham gia/thuộc tính mà chuỗi dài không vào được.
+    for (const s of ATTACK_STRINGS_SHORT) {
+      assert.ok(escForms(s).some((f) => html.includes(f)), `${type}: thiếu dạng đã thoát của ${s}`);
+      if (/[<>"]/.test(s)) assert.ok(!html.includes(s), `${type}: còn dạng thô của ${s}`);
+    }
     // Không thẻ thực thi nào do chuỗi tấn công sinh ra.
     assert.ok(!/<script>\s*window\.__pwned/.test(html), type);
     assert.ok(!/<img\b[^>]*\bonerror\s*=/i.test(html), `${type}: <img onerror>`);
     assert.ok(!/<svg\b[^>]*\bonload\s*=/i.test(html), `${type}: <svg onload>`);
-    assert.ok(!/\b(?:href|src|action|formaction|xlink:href)\s*=\s*["']?\s*javascript:/i.test(html), `${type}: javascript: trong thuộc tính URL`);
+    // Phân tích thẻ thật: chỉ GIÁ TRỊ của thuộc tính URL bắt đầu bằng javascript: mới tính (chữ đã thoát trong văn bản hay aria-label không tính).
+    assert.deepEqual(javascriptUrlAttrs(html), [], `${type}: javascript: trong thuộc tính URL`);
     // __pwned không lọt vào mã thực thi.
     for (const code of executableInlineScripts(html)) assert.ok(!code.includes('__pwned'), `${type}: __pwned trong script thực thi`);
     assert.deepEqual(checkHtml(html), [], type);
@@ -203,14 +226,66 @@ test('checkHtml flags remote references, missing or weak CSP, and exempts anchor
     page('<div style="background:url(https://example.invalid/x.png)"></div>'),
     page('<rect fill="url(https://example.invalid/g)"/>'),
     page('', '<meta http-equiv="refresh" content="0; url=https://example.invalid/">'),
+    page('', '<meta http-equiv="refresh" content="0">'),
+    page('', '<meta http-equiv="refresh" content="5;url=next.html">'),
+    page('', '<meta http-equiv="Refresh">'),
+    page('', "<meta http-equiv='REFRESH' content=\"0;URL='//example.invalid/'\">"),
   ];
   for (const html of bad) assert.ok(codes(html).includes('E_REMOTE_REF'), html);
   // mã trong script (dữ liệu JSON hay mã) không bị coi là tham chiếu thẻ
-  assert.deepEqual(codes(page('<script type="application/json">{"u":"<img src=\\"https://x.invalid/\\">"}</script><script>var s=\'<img src="https://x.invalid/">\';</script>')), []);
+  assert.deepEqual(codes(page('<script type="application/json">{"u":"<img src=\\"https://x.invalid/\\">"}</script>')), []);
+  assert.ok(!codes(page('<script>var s=\'<img src="https://x.invalid/">\';</script>')).includes('E_REMOTE_REF'), 'thân script không bị quét như thẻ');
   assert.deepEqual(codes('<html><head></head><body></body></html>'), ['E_NO_CSP']);
   assert.deepEqual(codes(page('<p>x</p>').replace("connect-src 'none'", "connect-src 'self'")), ['E_NO_CSP']);
   assert.deepEqual(codes(page('<p>x</p>').replace("default-src 'none'", "default-src 'self'")), ['E_NO_CSP']);
   assert.deepEqual(codes('<html><!-- <meta http-equiv="Content-Security-Policy" content="default-src \'none\'; connect-src \'none\'"> --><head></head></html>'), ['E_NO_CSP'], 'CSP trong chú thích không tính');
+});
+
+test('template_script_hashes_are_pinned', async () => {
+  // Mọi HTML dựng ra (10 loại, ca VI, 10 đặc tả tấn công) chỉ có đúng hai khối script thực thi của template.
+  const pinned = new Set(TEMPLATE_SCRIPT_HASHES);
+  assert.equal(pinned.size, 2);
+  const specs = [...SUPPORTED_TYPES.map((t) => path.join(fx, `${t}.json`)), path.join(fx, 'architecture-vi.json'), ...SUPPORTED_TYPES.map((t) => path.join(fx, 'attack', `${t}.json`))];
+  for (const sp of specs) {
+    const html = await builtHtml(sp);
+    const got = new Set(executableInlineScripts(html).map((c) => crypto.createHash('sha256').update(c, 'utf8').digest('base64')));
+    assert.deepEqual(got, pinned, path.basename(sp));
+  }
+});
+
+test('checkHtml reports E_INJECTED for an executable script outside the pinned template', async () => {
+  const html = await builtHtml(path.join(fx, 'tree.json'));
+  assert.deepEqual(checkHtml(html), []);
+  const inject = (tag) => html.replace('</body>', `${tag}</body>`);
+  const codes = (h) => checkHtml(h).map((e) => e.code);
+  assert.ok(codes(inject('<script>window.__pwned=1</script>')).includes('E_INJECTED'));
+  assert.ok(codes(inject('<script type="module">window.__pwned=1</script>')).includes('E_INJECTED'));
+  assert.ok(codes(inject('<script type="text/javascript">1</script>')).includes('E_INJECTED'));
+  assert.ok(codes(inject('<script src="app.js"></script>')).includes('E_INJECTED'));
+  assert.deepEqual(codes(inject('<script type="application/json">{"a":1}</script>')), [], 'khối dữ liệu JSON không phải mã thực thi');
+  // đổi một byte trong khối thực thi của template cũng bị bắt
+  const [first] = executableInlineScripts(html);
+  assert.ok(codes(html.replace(first, `${first} `)).includes('E_INJECTED'));
+  // injectCsp băm cả script bị chèn (không im lặng bỏ), checkHtml mới là cổng chặn
+  const csp = cspOf(injectCsp(inject('<script>window.__pwned=1</script>')));
+  assert.equal(csp.match(/'sha256-/g).length, 3);
+});
+
+test('build rejects an engine output carrying an injected script (exit 6, no output)', async (t) => {
+  const dir = mkOut();
+  try {
+    const ok = (stdout) => ({ code: 0, stdout, stderr: '', blocked: 0 });
+    const real = await builtHtml(path.join(fx, 'tree.json'));
+    t.mock.method(engineModule, 'runEngine', async (args) => {
+      if (args[0] === 'render') { fs.writeFileSync(args[3], real.replace('</body>', '<script>window.__pwned=1</script></body>').replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, ''), 'utf8'); return ok(''); }
+      return ok('{"ok":true}');
+    });
+    const r = await build({ spec: path.join(fx, 'tree.json'), outDir: dir });
+    assert.equal(r.exitCode, 6);
+    assert.ok(r.errors.some((e) => e.code === 'E_INJECTED'), JSON.stringify(r.errors));
+    assert.deepEqual(fs.readdirSync(dir), []);
+    assert.deepEqual(workdirs(), []);
+  } finally { rm(dir); }
 });
 
 test('build maps checkHtml failure to exit 6 and removes the work directory', async (t) => {
