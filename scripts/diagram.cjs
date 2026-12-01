@@ -1,0 +1,86 @@
+#!/usr/bin/env node
+'use strict';
+// Phân lệnh diagram: build | export (| route, do TK8). Mã thoát theo hợp đồng bàn giao của PLAN
+// (0 đạt · 2 đặc tả sai · 3 đích đã có · 5 engine lỗi · 6 vi phạm chính sách · 64 sai cú pháp).
+const { build } = require('./diagram/build.cjs');
+const { exportDiagram } = require('./diagram/export.cjs');
+const { defaultOutDir } = require('./diagram/lib/paths.cjs');
+const { makeReceipt } = require('./diagram/lib/receipt.cjs');
+
+const USAGE = [
+  'Cú pháp:',
+  '  node scripts/diagram.cjs build --spec <file.json> [--out-dir <dir>] [--name <slug>] [--layout auto|elk|archify] [--json]',
+  '  node scripts/diagram.cjs export --spec <file.json> --html <file.html> [--format svg|png|both] [--theme light|dark|both] [--scale 1-4] [--json]',
+].join('\n');
+
+const FLAGS = {
+  build: { '--spec': 'spec', '--out-dir': 'outDir', '--name': 'name', '--layout': 'layout' },
+  export: { '--spec': 'spec', '--html': 'html', '--format': 'format', '--theme': 'theme', '--scale': 'scale' },
+};
+
+class UsageError extends Error {}
+
+function parseArgs(command, argv) {
+  const known = FLAGS[command];
+  const out = { json: false };
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    if (a === '--json') { out.json = true; continue; }
+    if (!Object.prototype.hasOwnProperty.call(known, a)) throw new UsageError(`Tuỳ chọn không biết: ${a}`);
+    if (i + 1 >= argv.length || argv[i + 1].startsWith('--')) throw new UsageError(`Thiếu giá trị cho ${a}`);
+    out[known[a]] = argv[i + 1];
+    i += 1;
+  }
+  if (!out.spec) throw new UsageError('Thiếu --spec');
+  if (command === 'export' && !out.html) throw new UsageError('Thiếu --html');
+  return out;
+}
+
+function usageReceipt(command, message) {
+  return makeReceipt({ command, errors: [{ code: 'E_USAGE', path: '', message }], exitCode: 64 });
+}
+
+function human(r) {
+  const lines = [];
+  if (r.ok) {
+    lines.push(`Xong (${r.type}, ${r.duration_ms} ms):`);
+    for (const o of r.outputs) lines.push(`  ${o.path}  ${o.bytes} byte  sha256 ${o.sha256}`);
+  } else {
+    lines.push('Không thành công:');
+    for (const e of r.errors) lines.push(`  [${e.code}]${e.path ? ` ${e.path}:` : ''} ${e.message}`);
+  }
+  for (const w of r.warnings) lines.push(`  cảnh báo: ${w}`);
+  return lines.join('\n');
+}
+
+async function main(argv) {
+  const [command, ...rest] = argv;
+  let receipt;
+  if (command !== 'build' && command !== 'export') {
+    receipt = usageReceipt(command || '', command === 'route' ? 'Lệnh route chưa có trong bản này (TK8).' : `Lệnh không biết: ${command || '(trống)'}`);
+    process.stderr.write(`${receipt.errors[0].message}\n${USAGE}\n`);
+    return 64;
+  }
+  let args;
+  try { args = parseArgs(command, rest); } catch (e) {
+    if (!(e instanceof UsageError)) throw e;
+    receipt = usageReceipt(command, e.message);
+    if (rest.includes('--json')) process.stdout.write(`${JSON.stringify(receipt)}\n`);
+    else process.stderr.write(`${e.message}\n${USAGE}\n`);
+    return 64;
+  }
+  if (command === 'build') {
+    receipt = await build({ spec: args.spec, outDir: args.outDir || defaultOutDir(), name: args.name, layout: args.layout });
+  } else {
+    const scale = args.scale === undefined ? undefined : Number(args.scale);
+    receipt = await exportDiagram({ spec: args.spec, html: args.html, format: args.format || 'svg', theme: args.theme, scale });
+  }
+  if (args.json) process.stdout.write(`${JSON.stringify(receipt)}\n`);
+  else process.stdout.write(`${human(receipt)}\n`);
+  return receipt.exitCode;
+}
+
+main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (e) => {
+  process.stderr.write(`Lỗi nội bộ: ${e && e.message}\n`);
+  process.exitCode = 5;
+});

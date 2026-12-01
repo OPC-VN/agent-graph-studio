@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Login request sequence",
+    "output": "sequence.html",
+    "animation": "none",
+    "feedback_links": false
+  },
+  "participants": [
+    {
+      "id": "user",
+      "type": "frontend",
+      "label": "Browser"
+    },
+    {
+      "id": "auth",
+      "type": "security",
+      "label": "Auth service"
+    },
+    {
+      "id": "store",
+      "type": "database",
+      "label": "User store"
+    }
+  ],
+  "messages": [
+    {
+      "from": "user",
+      "to": "auth",
+      "y": 200,
+      "label": "POST /login"
+    },
+    {
+      "from": "auth",
+      "to": "store",
+      "y": 250,
+      "label": "find user"
+    },
+    {
+      "from": "store",
+      "to": "auth",
+      "y": 300,
+      "label": "user row",
+      "variant": "return"
+    },
+    {
+      "from": "auth",
+      "to": "user",
+      "y": 350,
+      "label": "session token",
+      "variant": "return"
+    }
+  ]
+}

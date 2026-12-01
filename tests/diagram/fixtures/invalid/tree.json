@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "diagram_type": "tree",
+  "meta": {
+    "title": "Product catalog tree",
+    "output": "tree.html",
+    "animation": "none",
+    "feedback_links": false
+  },
+  "nodes": [
+    {
+      "label": "Catalog"
+    },
+    {
+      "id": "books",
+      "label": "Books",
+      "parent": "root"
+    },
+    {
+      "id": "music",
+      "label": "Music",
+      "parent": "root"
+    },
+    {
+      "id": "novels",
+      "label": "Novels",
+      "parent": "books"
+    }
+  ]
+}

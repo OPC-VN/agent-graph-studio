@@ -1,0 +1,74 @@
+'use strict';
+// Lệnh build: đặc tả -> validate -> render -> check -> một tệp HTML ở đích (agent-graph-studio:SPR-01, TK4).
+// Không dùng deliver/finalize của Archify; engine chỉ ghi trong thư mục tạm của lượt chạy.
+const fs = require('node:fs');
+const path = require('node:path');
+const { PathError, slug, resolveOut } = require('./lib/paths.cjs');
+const { makeReceipt, outputEntry } = require('./lib/receipt.cjs');
+const { Fail, fail, loadSpec, makeWorkdir, EngineRun, parseJson, engineFailure, copyExclusive } = require('./lib/engine-steps.cjs');
+
+const LAYOUTS = ['auto', 'elk', 'archify'];
+
+// Dàn trang Archify của đặc tả (receipt.layout).
+function layoutOf(type, spec) {
+  const mode = spec.layout && spec.layout.mode;
+  if (type === 'architecture') return mode === 'auto' ? 'archify-auto' : 'archify-grid';
+  if (type === 'erd' || type === 'class') return 'archify-grid';
+  return 'n/a';
+}
+
+// build({ spec, outDir, name?, layout? }) -> Promise<Receipt>
+async function build(opts) {
+  const started = Date.now();
+  let type = '';
+  let layout = 'n/a';
+  let run = null;
+  let workdir = null;
+  const finish = (partial) => makeReceipt({
+    command: 'build', type, layout, blocked: { node: run ? run.blocked : 0 }, duration_ms: Date.now() - started, ...partial,
+  });
+  try {
+    const loaded = loadSpec(opts.spec);
+    type = loaded.type;
+    layout = layoutOf(type, loaded.spec);
+    const wanted = opts.layout || 'auto';
+    if (!LAYOUTS.includes(wanted)) throw fail(64, 'E_BAD_OPTION', `--layout phải là ${LAYOUTS.join('|')}`);
+    if (wanted === 'elk') throw fail(2, 'E_LAYOUT_UNAVAILABLE', 'Dàn trang ELK chưa có trong bản này.');
+
+    const title = loaded.spec.meta && loaded.spec.meta.title;
+    let dest;
+    try {
+      dest = resolveOut(path.resolve(opts.outDir), opts.name || `${type}-${slug(title)}`, 'html');
+    } catch (e) {
+      if (e instanceof PathError) throw fail(e.code === 'E_EXISTS' ? 3 : 2, e.code, e.message);
+      throw e;
+    }
+
+    workdir = makeWorkdir();
+    run = new EngineRun(workdir);
+    const warnings = await run.validate(type, loaded.abs);
+
+    const tmpHtml = path.join(workdir, 'out.html');
+    const rendered = await run.exec(['render', type, loaded.abs, tmpHtml]);
+    if (rendered.code !== 0 || !fs.existsSync(tmpHtml)) throw engineFailure('render', rendered);
+
+    const checked = await run.exec(['check', tmpHtml, '--json']);
+    const checkJson = parseJson(checked.stdout);
+    if (checked.code !== 0 || !checkJson || checkJson.ok === false) {
+      const diags = checkJson && Array.isArray(checkJson.diagnostics) ? checkJson.diagnostics : [];
+      if (diags.length) throw new Fail(5, diags.map((d) => ({ code: String(d.code || 'E_CHECK'), path: '', message: String(d.message || '') })));
+      throw engineFailure('check', checked);
+    }
+
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    copyExclusive(tmpHtml, dest);
+    return finish({ outputs: [outputEntry(dest)], warnings });
+  } catch (e) {
+    if (e instanceof Fail) return finish({ errors: e.errors, exitCode: e.exitCode });
+    return finish({ errors: [{ code: 'E_INTERNAL', path: '', message: String(e && e.message || e) }], exitCode: 5 });
+  } finally {
+    if (workdir) fs.rmSync(workdir, { recursive: true, force: true });
+  }
+}
+
+module.exports = { build, layoutOf };

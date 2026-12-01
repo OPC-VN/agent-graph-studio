@@ -358,7 +358,25 @@ test('run_engine_real_engine_cannot_write_outside_write_root', async () => {
   assert.deepEqual(fs.readdirSync(outside), []);
 });
 
-// Cần fixture 10 loại của TK4; bật khi TK4 xong.
-test('engine_spawns_only_vendor_node_and_opens_no_socket', { todo: 'chờ fixture 10 loại của TK4' }, () => {
-  assert.fail('chưa có fixture');
+// TK4: 10 fixture + ca tiếng Việt chạy validate + render + check + export-svg thật dưới guard:
+// 0 lần bị chặn (không socket, không spawn ngoài node-vendor, không ghi ngoài vùng), mọi lệnh thoát 0.
+test('engine_spawns_only_vendor_node_and_opens_no_socket', async () => {
+  const types = ['architecture', 'workflow', 'sequence', 'dataflow', 'lifecycle', 'erd', 'tree', 'class', 'timeline', 'waterfall', 'architecture-vi'];
+  for (const name of types) {
+    const type = name.replace(/-vi$/, '');
+    const specPath = path.join(__dirname, 'fixtures', name + '.json');
+    const cwd = tmpDir();
+    const html = path.join(cwd, 'o.html');
+    const steps = [
+      ['validate', type, specPath, '--json'],
+      ['render', type, specPath, html],
+      ['check', html, '--json'],
+      ['export-svg', type, specPath, path.join(cwd, 'o.svg'), '--theme', 'both'],
+    ];
+    for (const args of steps) {
+      const r = await runEngine(args, { cwd });
+      assert.equal(r.code, 0, name + ' ' + args[0] + ': ' + r.stderr.slice(0, 300));
+      assert.equal(r.blocked, 0, name + ' ' + args[0] + ' bị guard chặn');
+    }
+  }
 });
