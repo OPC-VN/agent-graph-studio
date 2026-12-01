@@ -4,6 +4,7 @@
 //   AGS_VENDOR_ROOT       thư mục vendor; node con chỉ được chạy script nằm dưới đây (thiếu -> chặn mọi spawn)
 //   AGS_GUARD_LOG         tệp nhật ký chung, mỗi lần chặn nối một dòng {"pid":..,"blocked":"<api>"}
 //   AGS_GUARD_ALLOW_SPAWN exe trình duyệt duy nhất được spawn (chỉ png.mjs đặt)
+//   AGS_WRITE_ROOT        thư mục duy nhất được ghi/xoá/đổi tên (thiếu -> chặn mọi ghi); ném AGS_BLOCKED:fs-write
 // Vi phạm -> ném Error('AGS_BLOCKED:<api>').
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,6 +17,10 @@ import https from 'node:https';
 import http2 from 'node:http2';
 import dgram from 'node:dgram';
 import dns from 'node:dns';
+import workerThreads from 'node:worker_threads';
+import inspector from 'node:inspector';
+import inspectorPromises from 'node:inspector/promises';
+import { fileURLToPath } from 'node:url';
 
 const FLAG = Symbol.for('agent-graph-studio.guard');
 if (!globalThis[FLAG]) {
@@ -25,13 +30,17 @@ if (!globalThis[FLAG]) {
 
 function install() {
   // Giữ bản gốc của fs trước khi vá bất cứ thứ gì: log phải ghi được kể cả khi tiến trình bị kill ngay sau.
-  const appendFileSync = fs.appendFileSync.bind(fs);
+  const writeSync = fs.writeSync.bind(fs);
   const realpathNative = fs.realpathSync.native.bind(fs.realpathSync);
 
   const GUARD_OPTION = `--import=${import.meta.url}`;
   const ENV_VENDOR = process.env.AGS_VENDOR_ROOT;
   const ENV_LOG = process.env.AGS_GUARD_LOG;
   const ENV_ALLOW = process.env.AGS_GUARD_ALLOW_SPAWN;
+  const ENV_WRITE = process.env.AGS_WRITE_ROOT;
+  // fd nhật ký mở trước khi vá fs: engine không ghi đè/xoá được tệp log qua fs (đã bị chặn).
+  let LOG_FD = null;
+  if (ENV_LOG) { try { LOG_FD = fs.openSync(ENV_LOG, 'a'); } catch { LOG_FD = null; } }
   const IS_WIN = process.platform === 'win32';
 
   // Đường thực; trên Windows chuẩn hoá chữ hoa/thường (hệ tệp không phân biệt).
@@ -52,26 +61,18 @@ function install() {
 
   function blocked(api) {
     try {
-      if (ENV_LOG) appendFileSync(ENV_LOG, `${JSON.stringify({ pid: process.pid, blocked: api })}\n`);
+      if (LOG_FD !== null) writeSync(LOG_FD, `${JSON.stringify({ pid: process.pid, blocked: api })}\n`);
     } catch { /* không ghi được log thì vẫn phải chặn */ }
     throw new Error(`AGS_BLOCKED:${api}`);
   }
   const deny = (api) => function agsBlocked() { return blocked(api); };
 
   // ---- spawn ----
-  // Cờ node có thể chạy mã ngoài script (eval, preload, loader...) -> chặn thẳng.
-  const DANGEROUS_FLAG = /^(-e|-p|-pe|-r|-i|-c|--eval|--print|--require|--import|--loader|--experimental-loader|--input-type|--interactive|--check|--run|--test|--watch|--inspect|--inspect-brk|--env-file)(=|$)/;
-
+  // Vendor gọi node không kèm cờ (bin/archify.mjs runNode, svg-export.mjs): chỉ chấp nhận dạng [script, ...].
+  // Mọi đối số bắt đầu bằng '-' đứng trước script (cờ có/không giá trị, '--') đều bị chặn.
   function checkNodeArgs(api, args, cwd) {
-    let i = 0;
-    for (; i < args.length; i++) {
-      const a = String(args[i]);
-      if (a === '--') { i++; break; }
-      if (!a.startsWith('-')) break;
-      if (DANGEROUS_FLAG.test(a)) blocked(api);
-    }
-    if (args[i] === undefined || !VENDOR_ROOT) blocked(api);
-    const script = tryCanon(path.resolve(cwd || process.cwd(), String(args[i])));
+    if (args.length === 0 || String(args[0]).startsWith('-') || !VENDOR_ROOT) blocked(api);
+    const script = tryCanon(path.resolve(cwd || process.cwd(), String(args[0])));
     if (!script || !isUnder(VENDOR_ROOT, script)) blocked(api);
   }
 
@@ -97,11 +98,12 @@ function install() {
     setEnvKey(env, 'AGS_VENDOR_ROOT', ENV_VENDOR);
     setEnvKey(env, 'AGS_GUARD_LOG', ENV_LOG);
     setEnvKey(env, 'AGS_GUARD_ALLOW_SPAWN', ENV_ALLOW);
+    setEnvKey(env, 'AGS_WRITE_ROOT', ENV_WRITE);
     return env;
   }
   function guardedPairs(pairs) {
     if (!Array.isArray(pairs)) return pairs;
-    const own = new Set(['NODE_OPTIONS', 'AGS_VENDOR_ROOT', 'AGS_GUARD_LOG', 'AGS_GUARD_ALLOW_SPAWN']);
+    const own = new Set(['NODE_OPTIONS', 'AGS_VENDOR_ROOT', 'AGS_GUARD_LOG', 'AGS_GUARD_ALLOW_SPAWN', 'AGS_WRITE_ROOT']);
     const kept = pairs.filter((p) => !own.has(String(p).split('=')[0].toUpperCase()));
     const add = guardedEnv({});
     for (const [k, v] of Object.entries(add)) kept.push(`${k}=${v}`);
@@ -178,6 +180,87 @@ function install() {
   Object.defineProperty(globalThis, 'fetch', { value: deny('fetch'), writable: true, configurable: true, enumerable: false });
   class AgsBlockedWebSocket { constructor() { blocked('WebSocket'); } }
   Object.defineProperty(globalThis, 'WebSocket', { value: AgsBlockedWebSocket, writable: true, configurable: true, enumerable: false });
+
+  // ---- thoát khỏi guard ngay trong tiến trình ----
+  // Worker không nạp guard; inspector mở cổng loopback; process.binding/dlopen cho TCP/spawn thô; module.register cài hook mới.
+  workerThreads.Worker = class AgsBlockedWorker { constructor() { blocked('worker_threads.Worker'); } };
+  inspector.open = deny('inspector.open');
+  inspectorPromises.open = deny('inspector.promises.open');
+  process.binding = deny('process.binding');
+  process._linkedBinding = deny('process._linkedBinding');
+  process.dlopen = deny('process.dlopen');
+  nodeModule.register = deny('module.register');
+  if (typeof nodeModule.registerHooks === 'function') nodeModule.registerHooks = deny('module.registerHooks');
+
+  // ---- ghi tệp: chỉ dưới AGS_WRITE_ROOT ----
+  const WRITE_ROOT = ENV_WRITE ? tryCanon(ENV_WRITE) : null;
+  const WRITE_FLAGS = fs.constants.O_WRONLY | fs.constants.O_RDWR | fs.constants.O_CREAT | fs.constants.O_APPEND | fs.constants.O_TRUNC;
+  function isWriteFlags(flags) {
+    if (typeof flags === 'string') return /[wa+]/.test(flags);
+    if (typeof flags === 'number') return (flags & WRITE_FLAGS) !== 0;
+    return false;
+  }
+  // chuỗi đường | null (fd, FileHandle, kiểu lạ: không phải đường) | undefined (không phân giải được -> chặn)
+  function toPath(x) {
+    if (typeof x === 'string') return x;
+    if (Buffer.isBuffer(x)) return x.toString();
+    if (x instanceof URL) { try { return fileURLToPath(x); } catch { return undefined; } }
+    return null;
+  }
+  // Đường thực: phần tồn tại -> realpath; phần chưa có -> nối phần đuôi (không chấp nhận '..' trong phần đuôi).
+  function resolveReal(raw, baseDir) {
+    let cur = path.isAbsolute(raw) ? raw : `${baseDir || process.cwd()}${path.sep}${raw}`;
+    const tail = [];
+    for (;;) {
+      const r = tryCanon(cur);
+      if (r !== null) {
+        const parts = tail.reverse().map((t) => (IS_WIN ? t.toLowerCase() : t));
+        return parts.length ? path.join(r, ...parts) : r;
+      }
+      const parent = path.dirname(cur);
+      const base = path.basename(cur);
+      if (parent === cur || base === '..') return null;
+      if (base !== '.' && base !== '') tail.push(base);
+      cur = parent;
+    }
+  }
+  function writableUnderRoot(p, baseDir) {
+    const raw = toPath(p);
+    if (raw === null) return true;
+    if (raw === undefined || raw === '' || !WRITE_ROOT) return false;
+    const real = resolveReal(raw, baseDir);
+    return real !== null && (real === WRITE_ROOT || isUnder(WRITE_ROOT, real));
+  }
+  const one = (i) => (a) => [[a[i]]];
+  const FS_WRITE = {
+    writeFile: one(0), appendFile: one(0), mkdir: one(0), mkdtemp: one(0), rm: one(0), rmdir: one(0), unlink: one(0),
+    truncate: one(0), utimes: one(0), lutimes: one(0), chmod: one(0), lchmod: one(0), chown: one(0), lchown: one(0),
+    open: (a) => (isWriteFlags(typeof a[1] === 'function' ? 'r' : a[1] ?? 'r') ? [[a[0]]] : []),
+    createWriteStream: (a) => (a[1] && typeof a[1] === 'object' && a[1].fd !== undefined ? [] : [[a[0]]]),
+    rename: (a) => [[a[0]], [a[1]]],
+    link: (a) => [[a[0]], [a[1]]],
+    copyFile: one(1),
+    cp: one(1),
+    // đích symlink (tương đối so với thư mục chứa liên kết) cũng phải nằm trong vùng, kẻo tạo liên kết treo rồi ghi xuyên ra ngoài
+    symlink: (a) => {
+      const link = toPath(a[1]);
+      const linkDir = typeof link === 'string' ? path.dirname(path.resolve(link)) : undefined;
+      return [[a[1]], [a[0], linkDir]];
+    },
+  };
+  function wrapWrite(target, name, extract) {
+    const orig = target[name];
+    if (typeof orig !== 'function') return;
+    target[name] = function agsFsWrite(...a) {
+      for (const [p, baseDir] of extract(a)) if (!writableUnderRoot(p, baseDir)) blocked('fs-write');
+      return orig.apply(this, a);
+    };
+  }
+  for (const [name, extract] of Object.entries(FS_WRITE)) {
+    wrapWrite(fs, name, extract);
+    wrapWrite(fs, `${name}Sync`, extract);
+    wrapWrite(fs.promises, name, extract);
+  }
 
   // Để binding ESM có tên (`import { spawn } from 'node:child_process'`) nhận bản vá.
   nodeModule.syncBuiltinESMExports();

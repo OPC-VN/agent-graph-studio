@@ -17,6 +17,13 @@ t('eval', () => spawnSync(process.execPath, ['-e', 'console.log(1)'], opts));
 t('eval_then_vendor', () => spawnSync(process.execPath, ['--eval=console.log(1)', path.join(V, 'child.mjs')], opts));
 t('import_flag_then_vendor', () => spawnSync(process.execPath, ['--import=file:///x.mjs', path.join(V, 'child.mjs')], opts));
 t('require_flag_then_vendor', () => spawnSync(process.execPath, ['-r', path.join(O, 'outside.mjs'), path.join(V, 'child.mjs')], opts));
+// Cờ có giá trị tách rời: 'ok.mjs' trông như script nhưng là giá trị của --title, node sẽ chạy script thứ hai.
+t('title_flag_trick', () => spawnSync(process.execPath, ['--title', path.join(V, 'child.mjs'), path.join(O, 'outside.mjs')], opts));
+t('inspect_wait_flag', () => spawnSync(process.execPath, ['--inspect-wait=0', path.join(V, 'child.mjs')], opts));
+t('env_file_if_exists_flag', () => spawnSync(process.execPath, [`--env-file-if-exists=${path.join(O, 'x.env')}`, path.join(V, 'child.mjs')], opts));
+t('redirect_warnings_flag', () => spawnSync(process.execPath, [`--redirect-warnings=${path.join(O, 'w.txt')}`, path.join(V, 'child.mjs')], opts));
+t('harmless_flag', () => spawnSync(process.execPath, ['--no-warnings', path.join(V, 'child.mjs')], opts));
+t('double_dash', () => spawnSync(process.execPath, ['--', path.join(V, 'child.mjs')], opts));
 t('other_exe', () => spawnSync(process.env.AGS_TEST_OTHER_EXE, [], opts));
 t('shell_true', () => spawnSync(process.execPath, [path.join(V, 'child.mjs')], { ...opts, shell: true }));
 t('vendor_script_empty_env', () => spawnSync(process.execPath, [path.join(V, 'envprobe.mjs')], { ...opts, env: {} }));

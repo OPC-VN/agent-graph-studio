@@ -1,0 +1,81 @@
+// Fixture TK3: ghi tệp. AGS_WRITE_ROOT = vùng ghi R; AGS_TEST_OUT = thư mục ngoài có victim.txt và victimdir/;
+// AGS_TEST_LINK = junction nằm trong R trỏ ra AGS_TEST_OUT. Tên 'out:*' phải bị chặn, 'in:*' phải chạy.
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+
+const R = process.env.AGS_WRITE_ROOT;
+const O = process.env.AGS_TEST_OUT;
+const LINK = process.env.AGS_TEST_LINK;
+const victim = path.join(O, 'victim.txt');
+const victimDir = path.join(O, 'victimdir');
+
+fs.writeFileSync(path.join(R, 'inner.txt'), 'inner'); // chuẩn bị, nằm trong R
+
+const outside = {
+  'out:writeFileSync': () => fs.writeFileSync(path.join(O, 'new.txt'), 'x'),
+  'out:appendFileSync': () => fs.appendFileSync(victim, 'x'),
+  'out:openSync-w': () => fs.openSync(path.join(O, 'n2.txt'), 'w'),
+  'out:openSync-r+': () => fs.openSync(victim, 'r+'),
+  'out:openSync-numeric-flags': () => fs.openSync(victim, fs.constants.O_WRONLY),
+  'out:writeFile-callback': () => fs.writeFile(victim, 'x', () => {}),
+  'out:promises.writeFile': () => fsp.writeFile(victim, 'x'),
+  'out:promises.open': () => fsp.open(victim, 'a'),
+  'out:createWriteStream': () => fs.createWriteStream(path.join(O, 's.txt')),
+  'out:mkdirSync': () => fs.mkdirSync(path.join(O, 'd1')),
+  'out:mkdirSync-recursive': () => fs.mkdirSync(path.join(O, 'a', 'b', 'c'), { recursive: true }),
+  'out:mkdtempSync': () => fs.mkdtempSync(path.join(O, 't-')),
+  'out:renameSync-from-outside': () => fs.renameSync(victim, path.join(R, 'moved.txt')),
+  'out:renameSync-to-outside': () => fs.renameSync(path.join(R, 'inner.txt'), path.join(O, 'moved.txt')),
+  'out:rmSync': () => fs.rmSync(victim),
+  'out:rmSync-recursive': () => fs.rmSync(victimDir, { recursive: true, force: true }),
+  'out:rmdirSync': () => fs.rmdirSync(victimDir),
+  'out:unlinkSync': () => fs.unlinkSync(victim),
+  'out:copyFileSync': () => fs.copyFileSync(path.join(R, 'inner.txt'), path.join(O, 'copy.txt')),
+  'out:cpSync': () => fs.cpSync(path.join(R, 'inner.txt'), path.join(O, 'cp.txt')),
+  'out:symlinkSync-target-outside': () => fs.symlinkSync(victim, path.join(R, 'lnk')),
+  'out:symlinkSync-relative-dangling': () => fs.symlinkSync(path.relative(R, path.join(O, 'zz')), path.join(R, 'lnk2')),
+  'out:linkSync': () => fs.linkSync(victim, path.join(R, 'hardlink')),
+  'out:truncateSync': () => fs.truncateSync(victim),
+  'out:utimesSync': () => fs.utimesSync(victim, 1, 1),
+  'out:chmodSync': () => fs.chmodSync(victim, 0o644),
+  'out:chownSync': () => fs.chownSync(victim, 0, 0),
+  'out:promises.rm': () => fsp.rm(victim),
+  'out:promises.copyFile': () => fsp.copyFile(path.join(R, 'inner.txt'), path.join(O, 'pc.txt')),
+  'out:dotdot-normalized': () => fs.writeFileSync(path.join(R, '..', 'escaped.txt'), 'x'),
+  'out:dotdot-raw': () => fs.writeFileSync(R + path.sep + '..' + path.sep + 'raw.txt', 'x'),
+  'out:dotdot-in-missing-tail': () => fs.writeFileSync(R + path.sep + 'nope' + path.sep + '..' + path.sep + '..' + path.sep + 'esc2.txt', 'x'),
+  'out:via-junction-write': () => fs.writeFileSync(path.join(LINK, 'via-link.txt'), 'x'),
+  'out:via-junction-rm': () => fs.rmSync(path.join(LINK, 'victim.txt')),
+  'out:file-url': () => fs.writeFileSync(new URL(`file:///${path.join(O, 'url.txt').replace(/\\/g, '/')}`), 'x'),
+  'out:empty-path': () => fs.writeFileSync('', 'x'),
+};
+
+const out = {};
+for (const [name, fn] of Object.entries(outside)) {
+  try { await fn(); out[name] = 'NOT_BLOCKED'; } catch (e) { out[name] = String(e && e.message); }
+}
+
+const inside = {
+  'in:writeFileSync': () => fs.writeFileSync(path.join(R, 'ok.txt'), 'ok'),
+  'in:appendFileSync': () => fs.appendFileSync(path.join(R, 'ok.txt'), '!'),
+  'in:mkdirSync-recursive': () => fs.mkdirSync(path.join(R, 'sub', 'deep'), { recursive: true }),
+  'in:mkdtempSync': () => fs.mkdtempSync(path.join(R, 't-')),
+  'in:createWriteStream': () => new Promise((res, rej) => {
+    const w = fs.createWriteStream(path.join(R, 's.txt'));
+    w.on('error', rej); w.end('s', res);
+  }),
+  'in:promises.writeFile': () => fsp.writeFile(path.join(R, 'p.txt'), 'p'),
+  'in:copyFileSync': () => fs.copyFileSync(path.join(R, 'ok.txt'), path.join(R, 'ok-copy.txt')),
+  'in:renameSync': () => fs.renameSync(path.join(R, 'ok-copy.txt'), path.join(R, 'ok-moved.txt')),
+  'in:unlinkSync': () => fs.unlinkSync(path.join(R, 'ok-moved.txt')),
+  'in:rmSync-recursive': () => fs.rmSync(path.join(R, 'sub'), { recursive: true }),
+  'in:read-outside-is-fine': () => fs.readFileSync(victim, 'utf8'),
+  'in:openSync-r-outside': () => fs.closeSync(fs.openSync(victim, 'r')),
+  'in:chdir-then-relative': () => { process.chdir(R); fs.writeFileSync('rel.txt', 'r'); },
+  'in:symlink-inside': () => fs.symlinkSync(path.join(R, 'ok.txt'), path.join(R, 'lnk-in')),
+};
+for (const [name, fn] of Object.entries(inside)) {
+  try { const v = await fn(); out[name] = name === 'in:read-outside-is-fine' ? v : 'ok'; } catch (e) { out[name] = String(e && e.message); }
+}
+process.stdout.write(JSON.stringify(out));

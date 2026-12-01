@@ -13,14 +13,17 @@ const DEFAULT_VENDOR_ROOT = path.join(REPO_ROOT, 'vendor');
 const DEFAULT_ENGINE = path.join(DEFAULT_VENDOR_ROOT, 'archify', 'archify', 'bin', 'archify.mjs');
 
 // Env truyền cho engine: đúng danh sách của PLAN (không PATH, không ARCHIFY_REPO_ROOT, không biến nào khác).
-function buildEngineEnv({ vendorRoot, logPath, allowSpawn }) {
+// TEMP/TMP = <writeRoot>/tmp: thư mục tạm của engine nằm trong vùng ghi duy nhất (AGS_WRITE_ROOT).
+function buildEngineEnv({ vendorRoot, logPath, allowSpawn, writeRoot }) {
+  const tmp = path.join(writeRoot, 'tmp');
   const env = {
     ARCHIFY_UPDATE_CHECK_DISABLED: '1',
-    TEMP: process.env.TEMP || os.tmpdir(),
-    TMP: process.env.TMP || os.tmpdir(),
+    TEMP: tmp,
+    TMP: tmp,
     NODE_OPTIONS: `--import=${pathToFileURL(GUARD_PATH).href}`,
     AGS_VENDOR_ROOT: vendorRoot,
     AGS_GUARD_LOG: logPath,
+    AGS_WRITE_ROOT: writeRoot,
   };
   if (process.env.SystemRoot) env.SystemRoot = process.env.SystemRoot;
   if (allowSpawn) env.AGS_GUARD_ALLOW_SPAWN = allowSpawn;
@@ -39,6 +42,7 @@ function killTree(pid, child) {
 }
 
 // runEngine(args, { timeoutMs, allowSpawn, cwd, enginePath, vendorRoot })
+// cwd (tuỳ chọn, phải có sẵn) = cwd của engine VÀ vùng ghi duy nhất; engine chỉ ghi được dưới đó.
 // enginePath/vendorRoot chỉ là đường thử cho test; lớp bọc thật không truyền.
 // -> { code: number | 'TIMEOUT' | 'SPAWN_ERROR' | 'SIGNAL:<tên>', stdout, stderr, blocked }
 async function runEngine(args, opts = {}) {
@@ -49,8 +53,20 @@ async function runEngine(args, opts = {}) {
     enginePath = DEFAULT_ENGINE,
     vendorRoot = DEFAULT_VENDOR_ROOT,
   } = opts;
-  const runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'diagram-design-'));
-  const logPath = path.join(runDir, 'guard.log');
+  // P (do runEngine tạo, xoá ở finally) chứa: log guard (ngoài vùng ghi của engine) và, nếu bên gọi
+  // không đưa cwd, thư mục lượt chạy R = P/run (cwd của engine + vùng ghi duy nhất AGS_WRITE_ROOT).
+  const holder = fs.mkdtempSync(path.join(os.tmpdir(), 'diagram-design-'));
+  const logPath = path.join(holder, 'guard.log');
+  let writeRoot;
+  if (cwd) {
+    writeRoot = fs.realpathSync(cwd);
+  } else {
+    writeRoot = path.join(holder, 'run');
+    fs.mkdirSync(writeRoot);
+  }
+  const engineTmp = path.join(writeRoot, 'tmp');
+  const createdTmp = !fs.existsSync(engineTmp);
+  fs.mkdirSync(engineTmp, { recursive: true });
   try {
     const result = await new Promise((resolve) => {
       let stdout = '';
@@ -64,8 +80,8 @@ async function runEngine(args, opts = {}) {
         resolve({ code, stdout, stderr });
       };
       const child = spawn(process.execPath, [enginePath, ...args], {
-        cwd: cwd || runDir,
-        env: buildEngineEnv({ vendorRoot, logPath, allowSpawn }),
+        cwd: writeRoot,
+        env: buildEngineEnv({ vendorRoot, logPath, allowSpawn, writeRoot }),
         stdio: ['ignore', 'pipe', 'pipe'],
         shell: false,
         windowsHide: true,
@@ -83,13 +99,16 @@ async function runEngine(args, opts = {}) {
         killTree(child.pid, child);
       }, timeoutMs);
     });
-    let blocked = 0;
+    let logged = 0;
     try {
-      blocked = fs.readFileSync(logPath, 'utf8').split('\n').filter((l) => l.trim()).length;
+      logged = fs.readFileSync(logPath, 'utf8').split('\n').filter((l) => l.trim()).length;
     } catch { /* không có log = không chặn lần nào */ }
-    return { ...result, blocked };
+    // Đếm thêm chuỗi AGS_BLOCKED trong stderr; lấy số lớn hơn (một lần chặn có thể hiện ở cả hai nơi).
+    const inStderr = (result.stderr.match(/AGS_BLOCKED/g) || []).length;
+    return { ...result, blocked: Math.max(logged, inStderr) };
   } finally {
-    fs.rmSync(runDir, { recursive: true, force: true });
+    if (cwd && createdTmp) fs.rmSync(engineTmp, { recursive: true, force: true });
+    fs.rmSync(holder, { recursive: true, force: true });
   }
 }
 

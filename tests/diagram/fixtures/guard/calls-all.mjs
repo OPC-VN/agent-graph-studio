@@ -9,6 +9,10 @@ import { lookup as plookup } from 'node:dns/promises';
 import dnsPromises from 'node:dns/promises';
 import { request, get } from 'node:http';
 import https from 'node:https';
+import { Worker } from 'node:worker_threads';
+import inspector from 'node:inspector';
+import inspectorPromises from 'node:inspector/promises';
+import nodeModule from 'node:module';
 
 const calls = {
   'spawn': () => spawn(process.execPath, ['C:\\outside.js']),
@@ -36,6 +40,12 @@ const calls = {
   'https.get': () => https.get('https://example.com/'),
   'fetch': () => fetch('http://127.0.0.1:9/'),
   'WebSocket': () => new WebSocket('ws://127.0.0.1:9/'),
+  'worker_threads.Worker': () => new Worker('require("node:net").connect(9)', { eval: true }),
+  'inspector.open': () => inspector.open(0, '127.0.0.1'),
+  'inspector.promises.open': () => inspectorPromises.open(0, '127.0.0.1'),
+  'process.binding': () => process.binding('tcp_wrap'),
+  'process.dlopen': () => process.dlopen({ exports: {} }, 'x.node'),
+  'module.register': () => nodeModule.register('data:text/javascript,'),
 };
 
 const out = {};
