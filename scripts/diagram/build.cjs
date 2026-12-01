@@ -7,6 +7,7 @@ const { PathError, slug, resolveOut } = require('./lib/paths.cjs');
 const { makeReceipt, outputEntry } = require('./lib/receipt.cjs');
 const { checkSpec, injectCsp, checkHtml } = require('./lib/policy.cjs');
 const { Fail, fail, loadSpec, makeWorkdir, EngineRun, parseJson, engineFailure, copyExclusive } = require('./lib/engine-steps.cjs');
+const elk = require('./lib/elk-layout.cjs');
 
 const LAYOUTS = ['auto', 'elk', 'archify'];
 
@@ -16,6 +17,31 @@ function layoutOf(type, spec) {
   if (type === 'architecture') return mode === 'auto' ? 'archify-auto' : 'archify-grid';
   if (type === 'erd' || type === 'class') return 'archify-grid';
   return 'n/a';
+}
+
+// Đặc tả gốc cho lần dựng lùi: thiếu cả layout lẫn pos thì thêm layout auto để renderer có toạ độ.
+function withAutoLayout(spec, abs, workdir) {
+  if (spec.layout || (spec.components || []).every((c) => Array.isArray(c.pos))) return { spec, abs };
+  const copy = { ...spec, layout: { mode: 'auto' } };
+  const file = path.join(workdir, 'spec-fallback.json');
+  fs.writeFileSync(file, JSON.stringify(copy), 'utf8');
+  return { spec: copy, abs: file };
+}
+
+// validate -> render -> check cho một đặc tả; ghi HTML vào tmpHtml, trả cảnh báo.
+async function generate(run, type, specAbs, tmpHtml) {
+  const warnings = await run.validate(type, specAbs);
+  const rendered = await run.exec(['render', type, specAbs, tmpHtml]);
+  if (rendered.code !== 0 || !fs.existsSync(tmpHtml)) throw engineFailure('render', rendered);
+
+  const checked = await run.exec(['check', tmpHtml, '--json']);
+  const checkJson = parseJson(checked.stdout);
+  if (checked.code !== 0 || !checkJson || checkJson.ok === false) {
+    const diags = checkJson && Array.isArray(checkJson.diagnostics) ? checkJson.diagnostics : [];
+    if (diags.length) throw new Fail(5, diags.map((d) => ({ code: String(d.code || 'E_CHECK'), path: '', message: String(d.message || '') })));
+    throw engineFailure('check', checked);
+  }
+  return warnings;
 }
 
 // build({ spec, outDir, name?, layout? }) -> Promise<Receipt>
@@ -36,7 +62,9 @@ async function build(opts) {
     if (forbidden.length) throw new Fail(2, forbidden);
     const wanted = opts.layout || 'auto';
     if (!LAYOUTS.includes(wanted)) throw fail(64, 'E_BAD_OPTION', `--layout phải là ${LAYOUTS.join('|')}`);
-    if (wanted === 'elk') throw fail(2, 'E_LAYOUT_UNAVAILABLE', 'Dàn trang ELK chưa có trong bản này.');
+    if (wanted === 'elk' && type !== 'architecture') throw fail(2, 'E_LAYOUT_UNSUPPORTED', `--layout elk chỉ dùng cho architecture, không dùng cho "${type}".`);
+    const useElk = type === 'architecture' && wanted !== 'archify'
+      && (wanted === 'elk' || (loaded.spec.components || []).length > elk.ELK_NODE_THRESHOLD);
 
     const title = loaded.spec.meta && loaded.spec.meta.title;
     let dest;
@@ -49,18 +77,31 @@ async function build(opts) {
 
     workdir = makeWorkdir();
     run = new EngineRun(workdir);
-    const warnings = await run.validate(type, loaded.abs);
-
     const tmpHtml = path.join(workdir, 'out.html');
-    const rendered = await run.exec(['render', type, loaded.abs, tmpHtml]);
-    if (rendered.code !== 0 || !fs.existsSync(tmpHtml)) throw engineFailure('render', rendered);
-
-    const checked = await run.exec(['check', tmpHtml, '--json']);
-    const checkJson = parseJson(checked.stdout);
-    if (checked.code !== 0 || !checkJson || checkJson.ok === false) {
-      const diags = checkJson && Array.isArray(checkJson.diagnostics) ? checkJson.diagnostics : [];
-      if (diags.length) throw new Fail(5, diags.map((d) => ({ code: String(d.code || 'E_CHECK'), path: '', message: String(d.message || '') })));
-      throw engineFailure('check', checked);
+    let warnings = [];
+    let done = false;
+    if (useElk) {
+      // ELK lỗi/quá hạn, hoặc Archify từ chối toạ độ ELK (validate/render/check lỗi) -> dựng lại bằng dàn trang Archify.
+      let reason = '';
+      try {
+        const laid = await (opts.elkLayout || elk.layoutWithElk)(loaded.spec, { timeoutMs: opts.elkTimeoutMs || elk.ELK_TIMEOUT_MS });
+        const elkSpec = path.join(workdir, 'spec-elk.json');
+        fs.writeFileSync(elkSpec, JSON.stringify(laid), 'utf8');
+        warnings = await generate(run, type, elkSpec, tmpHtml);
+        layout = 'elk';
+        done = true;
+      } catch (e) {
+        if (e instanceof Fail && e.exitCode === 6) throw e; // vi phạm chính sách không lùi
+        reason = e instanceof Fail ? `bị Archify từ chối (${e.errors[0] ? e.errors[0].code : 'lỗi'})` : `${e.message}`;
+        fs.rmSync(tmpHtml, { force: true });
+      }
+      if (!done) {
+        const fallback = withAutoLayout(loaded.spec, loaded.abs, workdir);
+        layout = layoutOf(type, fallback.spec);
+        warnings = [`ELK ${reason}; dùng dàn trang Archify`, ...await generate(run, type, fallback.abs, tmpHtml)];
+      }
+    } else {
+      warnings = await generate(run, type, loaded.abs, tmpHtml);
     }
 
     let html;

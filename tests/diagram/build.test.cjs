@@ -402,10 +402,10 @@ test('cli_build_export_exit_codes', () => {
       const r = run(args);
       assert.equal(r.status, 64, `${args.join(' ')} -> ${r.status}`);
     }
-    const elk = run(['build', '--spec', spec('architecture'), '--out-dir', dir, '--layout', 'elk', '--json']);
+    const elk = run(['build', '--spec', spec('tree'), '--out-dir', dir, '--layout', 'elk', '--json']); // ELK thật có từ TK7; chỉ architecture dùng được
     assert.equal(elk.status, 2);
-    assert.equal(JSON.parse(elk.stdout).errors[0].code, 'E_LAYOUT_UNAVAILABLE');
-    assert.ok(!listDir(dir).some((n) => n.startsWith('architecture-')));
+    assert.equal(JSON.parse(elk.stdout).errors[0].code, 'E_LAYOUT_UNSUPPORTED');
+    assert.ok(!listDir(dir).some((n) => n.startsWith('tree-')));
   } finally { rm(dir); }
 });
 
