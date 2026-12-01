@@ -19,7 +19,7 @@ Chạy mọi lệnh từ thư mục skill này.
    node ../../scripts/diagram.cjs route "kiến trúc 30 microservice" --json
    ```
 
-2. **Viết đặc tả.** Chép `examples/<loại>.json` ra thư mục làm việc rồi sửa nội dung theo yêu cầu (giữ `schema_version`, `diagram_type`; đổi `meta.title`, các phần tử, cạnh). Không sửa tệp trong `examples/`.
+2. **Viết đặc tả.** Chép `examples/<loại>.json` (kiến trúc lớn: `examples/architecture-large.json`) ra thư mục làm việc rồi sửa nội dung theo yêu cầu (giữ `schema_version`, `diagram_type`; đổi `meta.title`, các phần tử, cạnh). Không sửa tệp trong `examples/`. Giá trị hợp lệ của từng trường: xem mục «Loại thành phần kiến trúc» và «Schema từng loại» bên dưới.
 3. **Dựng HTML.**
 
    ```
@@ -29,10 +29,12 @@ Chạy mọi lệnh từ thư mục skill này.
 4. **Xuất ảnh.** Dùng đúng tệp HTML vừa dựng và đúng `--layout` đã dùng ở bước 3:
 
    ```
-   node ../../scripts/diagram.cjs export --spec <dac-ta.json> --html <tệp.html> --format both [--theme light|dark|both] [--scale 1-4] --json
+   node ../../scripts/diagram.cjs export --spec <dac-ta.json> --html <tệp.html> --format both [--theme light|dark|both] [--scale 1-4] [--layout auto|elk|archify] --json
    ```
 
-   `--format both` ra SVG và PNG, cắt khung sát nội dung; `--format svg` một mình giữ khung của engine (ra cảnh báo). Mặc định `--format svg`, `--theme light`, `--scale 2`.
+   Cần ảnh sát khung để chèn vào tài liệu thì dùng `--format both` (SVG và PNG đều cắt sát nội dung); `--format svg` một mình giữ khung của engine (ra cảnh báo). Mặc định `--format svg`, `--theme light`, `--scale 2`.
+
+Khi `route` trả `id: "out-of-scope"` (kèm `type: null`) thì yêu cầu nằm ngoài phạm vi: nói lý do và gợi ý trong `why`, không tự đoán sang loại khác. Riêng Mermaid, đọc nội dung rồi chọn loại ở bảng (`alternatives` gợi ý loại khớp) và viết lại thành đặc tả.
 
 Đọc biên nhận JSON (`ok`, `outputs[].path`, `layout`, `warnings`, `errors`) rồi báo cho người dùng đường dẫn các tệp đã ra. Có `warnings` thì nói lại nguyên văn (ví dụ ELK lỗi nên lùi về bố cục Archify).
 
@@ -55,7 +57,29 @@ Chạy mọi lệnh từ thư mục skill này.
 
 **ELK:** tự bật khi `architecture` có hơn 16 thành phần và đặc tả không tự đặt `pos` hay `layout.mode: "grid"`; `--layout elk` ép dùng (chỉ cho `architecture`), `--layout archify` tắt. ELK lỗi, quá hạn hoặc bị Archify từ chối thì tự lùi về bố cục Archify và ghi `warnings`. `export` nhận cùng `--layout` để ảnh khớp HTML.
 
-**Ngoài phạm vi:** bản đồ tương tác lớn (sprint sau), mind map, bảng trắng, explainer/video, logo hãng, quét repo (dùng `ags-technical`, `ags-business`).
+**Ngoài phạm vi:** bản đồ tương tác lớn (sprint sau), mind map, bảng trắng, explainer/video, logo hãng, quét repo (dùng `ags-technical`, `ags-business`), chạy Mermaid (chỉ viết lại thành đặc tả), xuất PDF (dùng SVG/PNG), chia sẻ hay gửi sơ đồ ra ngoài máy.
+
+## Loại thành phần kiến trúc
+
+Mỗi thành phần của `architecture` có `id`, `type`, `label` (bắt buộc); `type` chỉ nhận bảy giá trị (enum `componentType` trong `../../vendor/archify/archify/schemas/common.schema.json`):
+
+| `type` | Dùng cho | Ví dụ |
+|---|---|---|
+| `frontend` | Giao diện người dùng | web, app di động, admin console |
+| `backend` | Dịch vụ, API, worker | API gateway, order service, batch job |
+| `database` | Kho dữ liệu, bộ nhớ đệm, chỉ mục | PostgreSQL, Redis cache, search index, kho file |
+| `cloud` | Hạ tầng đám mây, mạng, phân phối | CDN, load balancer, Kubernetes, object storage |
+| `security` | Xác thực và bảo vệ | auth service, WAF, secret manager, IAM |
+| `messagebus` | Hàng đợi, luồng sự kiện | Kafka, RabbitMQ, event bus, SNS/SQS |
+| `external` | Bên thứ ba ngoài hệ thống | cổng thanh toán, email, SMS, API đối tác |
+
+Giá trị khác `type` ở trên bị engine từ chối (mã `2`, `errors[].path` trỏ `components[n].type`). Cache hay CDN cần chọn một trong bảy: CDN hoặc cache biên → `cloud`; cache dạng kho dữ liệu (Redis giữ session) → `database`.
+
+**Ranh giới và nhóm cho 20+ thành phần.** Khai `boundaries` ngay sau `components`; mỗi ranh giới có `kind` (`region` cho vùng/khối chức năng, `security-group` cho nhóm bảo mật hay bên thứ ba), `label` và `wraps` (mảng `id` thành phần). Chia 3–5 nhóm (khách, dịch vụ lõi, kho dữ liệu, bên thứ ba), mỗi thành phần vào đúng một nhóm; ranh giới lồng nhau thì `wraps` của nhóm lớn liệt kê đủ `id` của mọi thành phần trong nhóm nhỏ (nhóm nhỏ nằm gọn trong nhóm lớn). Cạnh nằm ở `connections` (`from`, `to`). Để `layout` là `{ "mode": "auto" }` và đừng đặt `pos`: hơn 16 thành phần thì ELK tự bật (xem `examples/architecture-large.json`, 25 thành phần, 4 ranh giới, 30 cạnh).
+
+## Schema từng loại
+
+Khi cần biết trường nào hợp lệ, đọc đúng tệp (từ thư mục skill): `../../vendor/archify/archify/schemas/<loại>.schema.json` với `<loại>` là `architecture`, `workflow`, `sequence`, `dataflow`, `lifecycle`, `erd`, `tree`, `class`, `timeline`, `waterfall`; phần dùng chung (kiểu id, enum) ở `common.schema.json` cùng thư mục. Bắt đầu từ mẫu trong `examples/` rồi mới tra schema khi cần trường mới; đừng sửa tệp trong `vendor/`.
 
 ## Mã thoát
 
@@ -64,7 +88,7 @@ Chạy mọi lệnh từ thư mục skill này.
 | `0` | Đạt | Báo đường dẫn tệp ra |
 | `2` | Đặc tả sai (schema hoặc chính sách) | Đọc `errors[].path`, sửa đặc tả, chạy lại |
 | `3` | Tệp đích đã tồn tại, không ghi đè | Đổi `--name` hoặc `--out-dir`, hoặc hỏi người dùng |
-| `4` | Thiếu trình duyệt (chỉ PNG) | Báo người dùng; đặt `AGS_BROWSER` là đường tới Edge/Chrome; SVG vẫn ra bằng `--format svg` |
+| `4` | Thiếu trình duyệt (chỉ PNG) | SVG đã có trong `outputs`; báo người dùng PNG chưa ra và đặt `AGS_BROWSER` là đường tới Edge/Chrome rồi chạy lại (đích đã có thì mã `3`: đổi `--name` hoặc xoá bản SVG cũ khi người dùng đồng ý) |
 | `5` | Engine lỗi | Báo nguyên văn `errors`, không thử lại mù quáng |
 | `6` | Vi phạm chính sách lúc chạy (mạng, tiến trình, ghi ngoài vùng) | Dừng, báo người dùng; không né |
 | `64` | Sai cú pháp lệnh | Sửa lệnh theo mẫu ở trên |

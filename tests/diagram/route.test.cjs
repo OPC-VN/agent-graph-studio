@@ -100,12 +100,32 @@ test('route_large_architecture_uses_elk_threshold_from_code', () => {
   assert.equal(route('sơ đồ tuần tự đăng nhập qua 20 service').type, 'sequence');
 });
 
-test('route_mermaid_points_to_rewrite_not_to_running_mermaid', () => {
-  const r = route('mình có sẵn đoạn mermaid sequenceDiagram, vẽ lại');
-  assert.equal(r.id, 'mermaid');
-  assert.equal(r.type, null);
-  assert.equal(r.example, null);
-  assert.match(r.why, /viết lại/);
+test('route_out_of_scope_requests_return_reason_and_hint', () => {
+  const cases = {
+    'vẽ logo hãng Apple': /logo/,
+    'làm mind map cho dự án': /tree/,
+    'bản đồ tương tác lớn của hệ thống': /sprint sau/,
+    'xuất ra PDF': /SVG và PNG/,
+    'vẽ bảng trắng brainstorm': /bảng trắng/,
+  };
+  for (const [text, why] of Object.entries(cases)) {
+    const r = route(text);
+    assert.equal(r.id, 'out-of-scope', text);
+    assert.equal(r.type, null, text);
+    assert.equal(r.example, null, text);
+    assert.match(r.why, why, text);
+  }
+  // Mermaid: không chạy Mermaid, gợi ý viết lại; alternatives chỉ loại khớp nội dung.
+  const m = route('mình có sẵn đoạn mermaid sequenceDiagram, vẽ lại');
+  assert.equal(m.id, 'out-of-scope');
+  assert.equal(m.type, null);
+  assert.match(m.why, /viết lại/);
+  assert.match(m.why, /không chạy Mermaid/);
+  assert.ok(m.alternatives.includes('sequence'));
+  assert.ok(!m.alternatives.includes('mermaid'));
+  // Từ đơn lẻ không lấn loại có nhiều điểm hơn.
+  assert.equal(route('kiến trúc hệ thống thanh toán, xuất PDF').type, 'architecture');
+  assert.equal(route('kiến trúc 30 microservice').layout, 'elk');
 });
 
 test('route_ties_follow_table_order', () => {
@@ -131,6 +151,14 @@ test('cli_route_json_and_text', () => {
   const big = JSON.parse(cli(['route', 'kiến trúc 30 microservice', '--json']).stdout);
   assert.equal(big.layout, 'elk');
 
+  const oos = cli(['route', 'làm mind map', '--json']);
+  assert.equal(oos.status, 0);
+  const o = JSON.parse(oos.stdout);
+  assert.equal(o.ok, true);
+  assert.equal(o.route.id, 'out-of-scope');
+  assert.equal(o.route.type, null);
+  assert.equal(o.type, '');
+
   const t = cli(['route', 'ERD đơn hàng']);
   assert.equal(t.status, 0);
   assert.match(t.stdout, /erd/);
@@ -149,10 +177,10 @@ test('cli_route_usage_errors_exit_64', () => {
 test('skill_examples_cover_ten_types_and_pass_policy', () => {
   const dir = path.join(skillDir, 'examples');
   const files = fs.readdirSync(dir).sort();
-  assert.deepEqual(files, SUPPORTED_TYPES.map((t) => `${t}.json`).sort());
+  assert.deepEqual(files, [...SUPPORTED_TYPES.map((t) => `${t}.json`), 'architecture-large.json'].sort());
   for (const f of files) {
     const spec = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
-    assert.equal(spec.diagram_type, f.replace(/\.json$/, ''), f);
+    assert.equal(spec.diagram_type, f.replace(/\.json$/, '').replace(/-large$/, ''), f);
     assert.deepEqual(checkSpec(spec), [], f);
   }
 });
@@ -166,6 +194,12 @@ test('skill_examples_build', async () => {
       assert.equal(r.type, type);
       assert.equal(r.outputs.length, 1);
     }
+    const spec = JSON.parse(fs.readFileSync(path.join(skillDir, 'examples', 'architecture-large.json'), 'utf8'));
+    assert.ok(spec.components.length >= 20 && spec.boundaries.length >= 3);
+    const big = await build({ spec: path.join(skillDir, 'examples', 'architecture-large.json'), outDir: out });
+    assert.equal(big.exitCode, 0, JSON.stringify(big.errors));
+    assert.equal(big.layout, 'elk');
+    assert.deepEqual(big.warnings, []);
   } finally { fs.rmSync(out, { recursive: true, force: true }); }
 });
 
@@ -189,5 +223,17 @@ test('skill_md_matches_route_table_and_contract', () => {
   for (const code of ['`0`', '`2`', '`3`', '`4`', '`5`', '`6`', '`64`']) assert.ok(text.includes(code), code);
   for (const forbid of ['brand', 'sources', 'meta.repository']) assert.ok(text.includes(forbid), forbid);
   assert.match(text, /--format both/);
+  assert.ok(text.includes('[--scale 1-4] [--layout auto|elk|archify] --json'), 'bước 4 có --layout');
+  assert.match(text, /Cần ảnh sát khung để chèn vào tài liệu thì dùng `--format both`/);
+  // Bảng type thành phần = đúng enum của schema ghim.
+  const common = JSON.parse(fs.readFileSync(path.join(root, 'vendor', 'archify', 'archify', 'schemas', 'common.schema.json'), 'utf8'));
+  for (const t of common.$defs.componentType.enum) assert.ok(text.includes('| `' + t + '` |'), 'bảng type thiếu ' + t);
+  assert.ok(text.includes('boundaries'));
+  assert.match(text, /architecture-large\.json/);
+  for (const t of SUPPORTED_TYPES) assert.ok(fs.existsSync(path.join(root, 'vendor', 'archify', 'archify', 'schemas', `${t}.schema.json`)), t);
+  assert.match(text, /schemas\/<loại>\.schema\.json/);
+  assert.match(text, /SVG đã có trong `outputs`/);
+  assert.match(text, /Mermaid \(chỉ viết lại thành đặc tả\), xuất PDF/);
+  assert.match(text, /chia sẻ hay gửi sơ đồ ra ngoài máy/);
   assert.match(text, /AGS_DIAGRAM_OUT/);
 });

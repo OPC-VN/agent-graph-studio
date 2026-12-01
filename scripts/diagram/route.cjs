@@ -9,6 +9,16 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const ROUTE_TABLE = Object.freeze(JSON.parse(fs.readFileSync(path.join(__dirname, 'route-table.json'), 'utf8')));
 const SMALL = 'architecture-small';
 const LARGE = 'architecture-large';
+const MERMAID = 'mermaid';
+
+// Yêu cầu ngoài phạm vi skill: route trả id 'out-of-scope', type null và lý do + gợi ý (không đoán sang loại khác).
+const OUT_OF_SCOPE = Object.freeze([
+  { keywords: ['logo hãng', 'logo', 'brand mark'], why: 'Ngoài phạm vi: bản này không hỗ trợ logo hãng (engine tải logo qua mạng nên bị chặn). Dùng nhãn chữ và `type` của thành phần.' },
+  { keywords: ['mind map', 'mindmap', 'sơ đồ tư duy'], why: 'Ngoài phạm vi: không có loại mind map. Nếu nội dung là phân cấp một gốc, viết thành loại `tree`.' },
+  { keywords: ['bản đồ tương tác', 'interactive map', 'bản đồ lớn'], why: 'Ngoài phạm vi: bản đồ tương tác lớn để sprint sau. Sơ đồ nhỏ hơn dùng `architecture` hoặc `dataflow`.' },
+  { keywords: ['pdf'], why: 'Ngoài phạm vi: chưa xuất PDF. Dùng `export --format both` lấy SVG và PNG rồi chèn vào tài liệu.' },
+  { keywords: ['bảng trắng', 'whiteboard', 'explainer', 'video explainer'], why: 'Ngoài phạm vi: bảng trắng và explainer/video không do skill này làm.' },
+]);
 
 // Bỏ dấu (NFD), đ -> d, chữ thường.
 function normalize(text) {
@@ -41,6 +51,15 @@ function route(text) {
     if (s > 0 && (!best || s > scores.get(best.id))) best = r;
   }
   const abs = (row) => (row.example ? path.join(ROOT, row.example) : null);
+  const bestScore = best ? scores.get(best.id) : 0;
+  const oos = OUT_OF_SCOPE.map((o) => ({ ...o, s: score(h, o) })).filter((o) => o.s > 0).sort((a, b) => b.s - a.s)[0];
+  const mermaid = best && best.id === MERMAID;
+  if (mermaid || (oos && oos.s >= bestScore)) {
+    const alternatives = ROUTE_TABLE.filter((r) => r.id !== MERMAID && scores.get(r.id) > 0)
+      .sort((a, b) => scores.get(b.id) - scores.get(a.id)).map((r) => r.id);
+    const why = mermaid && !(oos && oos.s >= bestScore) ? best.why : oos.why;
+    return { id: 'out-of-scope', type: null, layout: 'n/a', why, example: null, alternatives };
+  }
   if (!best) {
     const row = ROUTE_TABLE.find((r) => r.id === SMALL);
     return { id: row.id, type: 'architecture', layout: 'archify-auto', why: 'mặc định', example: abs(row), alternatives: ROUTE_TABLE.filter((r) => r.id !== row.id).map((r) => r.id) };

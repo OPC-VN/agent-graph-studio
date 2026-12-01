@@ -32,6 +32,7 @@ async function build(opts) {
   let layout = 'n/a';
   let run = null;
   let workdir = null;
+  let result = null;
   const finish = (partial) => makeReceipt({
     command: 'build', type, layout, blocked: { node: run ? run.blocked : 0 }, duration_ms: Date.now() - started, ...partial,
   });
@@ -73,13 +74,19 @@ async function build(opts) {
 
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     copyExclusive(tmpHtml, dest);
-    return finish({ outputs: [outputEntry(dest)], warnings });
+    result = finish({ outputs: [outputEntry(dest)], warnings });
   } catch (e) {
-    if (e instanceof Fail) return finish({ errors: e.errors, exitCode: e.exitCode });
-    return finish({ errors: [{ code: 'E_INTERNAL', path: '', message: String(e && e.message || e) }], exitCode: 5 });
+    if (e instanceof Fail) result = finish({ errors: e.errors, exitCode: e.exitCode });
+    else result = finish({ errors: [{ code: 'E_INTERNAL', path: '', message: String(e && e.message || e) }], exitCode: 5 });
   } finally {
-    if (workdir) fs.rmSync(workdir, { recursive: true, force: true });
+    // Dọn không làm mất biên nhận: thư mục còn bị giữ (EBUSY) thì chỉ thêm cảnh báo.
+    if (workdir) {
+      try { fs.rmSync(workdir, { recursive: true, force: true }); } catch (e) {
+        if (result) result.warnings.push(`Chưa xoá được thư mục tạm ${workdir}: ${e.code || e.message}`);
+      }
+    }
   }
+  return result;
 }
 
 module.exports = { build, layoutOf };

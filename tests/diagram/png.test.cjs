@@ -312,3 +312,41 @@ test('run_png_kills_orphan_browser_by_reported_pid', async () => {
     try { orphan.kill('SIGKILL'); } catch { /* đã chết */ }
   }
 });
+
+const ON_WINDOWS = process.platform === 'win32' ? {} : { skip: 'chỉ Windows (taskkill, đường cài cố định)' };
+
+test('findBrowser_probes_fixed_paths_only_and_loads_no_vendor_code', ON_WINDOWS, async () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'scripts', 'diagram', 'lib', 'browser.cjs'), 'utf8');
+  assert.ok(!/visual-check|import\(|pathToFileURL/.test(src), 'browser.cjs không được nạp mã vendor');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tk8-browser-'));
+  try {
+    // PATH có một chrome.exe giả: không được dùng.
+    const fake = path.join(home, 'bin');
+    fs.mkdirSync(fake);
+    fs.writeFileSync(path.join(fake, 'chrome.exe'), '');
+    const none = { ProgramFiles: path.join(home, 'a'), 'ProgramFiles(x86)': path.join(home, 'b'), LOCALAPPDATA: path.join(home, 'c'), PATH: fake, ARCHIFY_CHROME: path.join(fake, 'chrome.exe') };
+    assert.equal(await findBrowser(none), null);
+    // Đường cố định dưới Program Files (x86) và LOCALAPPDATA được tìm thấy; Edge trước Chrome.
+    const edge = path.join(home, 'b', 'Microsoft', 'Edge', 'Application', 'msedge.exe');
+    const chromeLocal = path.join(home, 'c', 'Google', 'Chrome', 'Application', 'chrome.exe');
+    for (const f of [chromeLocal, edge]) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, ''); }
+    assert.equal(await findBrowser(none), edge);
+    fs.rmSync(edge);
+    assert.equal(await findBrowser(none), chromeLocal);
+  } finally { rm(home); }
+});
+
+test('run_png_kill_is_limited_to_the_browser_image_name', ON_WINDOWS, async () => {
+  // pid báo về không còn là đúng exe trình duyệt (pid tái dùng): /FI IMAGENAME làm taskkill không động tới nó.
+  const stranger = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+  const original = engineModule.runEngine;
+  engineModule.runEngine = async () => ({ code: 0, stdout: `${JSON.stringify({ browser_pid: stranger.pid })}\n`, stderr: '', blocked: 0 });
+  try {
+    await runPng({ exe: 'C:\\khong-co\\msedge.exe', html: 'x', svg: 'y', png: 'z', theme: 'light', scale: 1, cwd: os.tmpdir() });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    assert.doesNotThrow(() => process.kill(stranger.pid, 0), 'tiến trình lạ không được bị diệt');
+  } finally {
+    engineModule.runEngine = original;
+    try { stranger.kill('SIGKILL'); } catch { /* đã chết */ }
+  }
+});

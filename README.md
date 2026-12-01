@@ -2,7 +2,7 @@
 
 [Tiếng Việt](README.vi.md) · [Guide](GUIDE.md)
 
-Two local profiles provide receipts for the reviewed technical and curated business views of the selected OpcOS sources. After review, run `node scripts/technical.cjs` or `node scripts/business.cjs` from the package root. The authorized user opens the existing local preview separately; skill stdout contains a receipt, not source metadata or HTML.
+Three skills. Two local profiles provide receipts for the reviewed technical and curated business views of the selected OpcOS sources; the third skill draws free-form diagrams. After review, run `node scripts/technical.cjs` or `node scripts/business.cjs` from the package root. The authorized user opens the existing local preview separately; skill stdout contains a receipt, not source metadata or HTML.
 
 ## Skills
 
@@ -12,6 +12,8 @@ Two local profiles provide receipts for the reviewed technical and curated busin
 
 ## Engines and models
 
-The existing reviewed workspace runtime uses a Python source-analysis component and a workflow-rendering component; their third-party notices remain with that runtime. No model is invoked. This package copies no upstream assets, private inputs, or outputs.
+`ags-technical` and `ags-business` use the existing reviewed workspace runtime (a Python source-analysis component and a workflow-rendering component); their third-party notices remain with that runtime. They copy no upstream assets, private inputs, or outputs.
 
-This sibling package targets the reviewed Windows station; installation follows the guide. It depends on the pinned station runtime and declares no hooks, MCP, provider or startup job. Full upstream coverage and portability are not established.
+`diagram-design` runs on its own and does not use the station runtime. Its engine code is vendored and pinned under `vendor/`: Archify (diagram build and SVG export) and the ELK layout bundle from Floorplan, with parts removed or stubbed (network and update paths). Licenses and attribution are in `vendor/NOTICE.md`; pins and file hashes in `vendor/MANIFEST.json`. It runs offline under a network and process guard; PNG export needs a local Edge or Chrome. No model is invoked by any skill.
+
+This sibling package targets the reviewed Windows station; installation follows the guide. The two profile skills depend on the pinned station runtime. The package declares no hooks, MCP, provider or startup job. Full upstream coverage and portability are not established.

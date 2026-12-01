@@ -15,7 +15,7 @@
     "type": "architecture",
     "layout": "elk",
     "why": "Kiến trúc lớn (hơn 16 thành phần, nhiều đường chéo): ELK của Floorplan tính toạ độ rồi Archify dựng; ELK lỗi thì tự lùi về bố cục Archify.",
-    "example": "skills/diagram-design/examples/architecture.json"
+    "example": "skills/diagram-design/examples/architecture-large.json"
   },
   {
     "id": "workflow",

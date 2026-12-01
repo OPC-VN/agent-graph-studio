@@ -3,36 +3,46 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { pathToFileURL } = require('node:url');
 const engine = require('./run-engine.cjs'); // gọi qua engine.runEngine để test thay được
 
 const PNG_SCRIPT = path.join(__dirname, 'png.mjs');
-const VISUAL_CHECK = path.join(__dirname, '..', '..', '..', 'vendor', 'archify', 'archify', 'bin', 'visual-check.mjs');
-const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
-const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const PNG_TIMEOUT_MS = 120000;
 
 const isFile = (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
 
-// findBrowser(env = process.env) -> Promise<string|null>
-// Thứ tự: AGS_BROWSER (đặt mà sai đường -> null, không lùi sang trình duyệt khác) -> Edge -> Chrome -> findChrome() của Archify
-// (hàm ESM nên kết quả là Promise). Chỉ kiểm tệp tồn tại, không chạy gì.
-async function findBrowser(env = process.env) {
-  if (env.AGS_BROWSER) return path.isAbsolute(env.AGS_BROWSER) && isFile(env.AGS_BROWSER) ? env.AGS_BROWSER : null;
+// Đường cài cố định của Edge/Chrome. Không đọc PATH và không nạp mã vendor (mã đó chạy ngoài guard).
+function fixedCandidates(env) {
   if (process.platform === 'win32') {
-    for (const candidate of [EDGE, CHROME]) if (isFile(candidate)) return candidate;
+    const dirs = [env.ProgramFiles || 'C:\\Program Files', env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)'];
+    const out = [];
+    for (const d of dirs) out.push(path.join(d, 'Microsoft', 'Edge', 'Application', 'msedge.exe'));
+    for (const d of dirs) out.push(path.join(d, 'Google', 'Chrome', 'Application', 'chrome.exe'));
+    if (env.LOCALAPPDATA) out.push(path.join(env.LOCALAPPDATA, 'Google', 'Chrome', 'Application', 'chrome.exe'));
+    return out;
   }
-  const { findChrome } = await import(pathToFileURL(VISUAL_CHECK).href);
-  const found = findChrome({ env });
-  return found && isFile(found) ? found : null;
+  if (process.platform === 'darwin') {
+    return ['/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'];
+  }
+  return ['/usr/bin/microsoft-edge', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
 }
 
-// Diệt cả cây tiến trình theo pid; pid đã chết thì không làm gì.
-function killTree(pid) {
+// findBrowser(env = process.env) -> Promise<string|null>
+// Thứ tự: AGS_BROWSER (đặt mà sai đường -> null, không lùi sang trình duyệt khác) -> Edge -> Chrome ở đường cố định.
+// Chỉ kiểm tệp tồn tại, không chạy gì. Vẫn trả Promise để bên gọi không đổi.
+async function findBrowser(env = process.env) {
+  if (env.AGS_BROWSER) return path.isAbsolute(env.AGS_BROWSER) && isFile(env.AGS_BROWSER) ? env.AGS_BROWSER : null;
+  for (const candidate of fixedCandidates(env)) if (isFile(candidate)) return candidate;
+  return null;
+}
+
+// Diệt cả cây tiến trình theo pid; pid đã chết thì không làm gì. Windows: chỉ diệt khi pid còn là đúng exe trình duyệt
+// (/FI IMAGENAME) để pid bị tái dùng không làm chết tiến trình lạ.
+function killTree(pid, exe) {
   try { process.kill(pid, 0); } catch { return; }
   if (process.platform === 'win32') {
     const root = process.env.SystemRoot || 'C:\\Windows';
-    spawnSync(path.join(root, 'System32', 'taskkill.exe'), ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+    const args = ['/PID', String(pid), '/T', '/F', '/FI', `IMAGENAME eq ${path.basename(exe)}`];
+    spawnSync(path.join(root, 'System32', 'taskkill.exe'), args, { stdio: 'ignore', windowsHide: true });
   } else {
     try { process.kill(-pid, 'SIGKILL'); } catch { try { process.kill(pid, 'SIGKILL'); } catch { /* đã chết */ } }
   }
@@ -53,8 +63,9 @@ async function runPng({ exe, html, svg, png, theme, scale, cwd }) {
       if (j && Number.isInteger(j.browser_pid)) pids.push(j.browser_pid);
     } catch { /* dòng khác */ }
   }
-  // png.mjs có thể thoát (kể cả vì close() ném) khi trình duyệt còn sống: diệt cây theo pid đã báo, không để mồ côi giữ khoá thư mục.
-  for (const pid of pids) killTree(pid);
+  // Trình duyệt tự thoát khi close() chạy xong. Chỉ pid còn sống sau lượt (killTree kiểm sống; lượt lỗi hay quá hạn là ca chính)
+  // mới bị diệt cây, để không còn mồ côi giữ khoá thư mục.
+  for (const pid of pids) killTree(pid, exe);
   return { code: r.code, blocked: r.blocked || 0, stderr: r.stderr, report };
 }
 

@@ -424,3 +424,36 @@ test('cli_uses_AGS_DIAGRAM_OUT_only_when_out_dir_missing', () => {
     assert.deepEqual(listDir(dir), ['envout.html']);
   } finally { rm(dir); rm(other); }
 });
+
+test('build_keeps_receipt_when_workdir_cleanup_fails', async () => {
+  const dir = mkOut();
+  const real = fs.rmSync;
+  let stuck = null;
+  fs.rmSync = (p, o) => {
+    if (!stuck && path.basename(String(p)).startsWith('diagram-design-') && !fs.existsSync(path.join(String(p), 'guard.log'))) { stuck = String(p); throw Object.assign(new Error('busy'), { code: 'EBUSY' }); }
+    return real(p, o);
+  };
+  let r;
+  try { r = await build({ spec: spec('tree'), outDir: dir, name: 'busy' }); } finally { fs.rmSync = real; }
+  try {
+    assert.ok(stuck, 'đã mô phỏng EBUSY ở thư mục tạm');
+    assert.equal(r.ok, true);
+    assert.equal(r.exitCode, 0);
+    assert.equal(r.outputs.length, 1);
+    assert.ok(fs.existsSync(r.outputs[0].path));
+    assert.ok(r.warnings.some((w) => w.includes('Chưa xoá được thư mục tạm') && w.includes('EBUSY')), JSON.stringify(r.warnings));
+    // Lượt lỗi cũng giữ biên nhận lỗi (không bị đè bởi lỗi dọn).
+    stuck = null;
+    fs.rmSync = (p, o) => {
+      if (!stuck && path.basename(String(p)).startsWith('diagram-design-') && !fs.existsSync(path.join(String(p), 'guard.log'))) { stuck = String(p); throw Object.assign(new Error('busy'), { code: 'EBUSY' }); }
+      return real(p, o);
+    };
+    let bad;
+    try { bad = await build({ spec: invalid('tree'), outDir: dir, name: 'busy2' }); } finally { fs.rmSync = real; }
+    assert.equal(bad.ok, false);
+    assert.equal(bad.exitCode, 2);
+  } finally {
+    real(dir, { recursive: true, force: true });
+    for (const n of workdirs()) real(path.join(os.tmpdir(), n), { recursive: true, force: true });
+  }
+});
