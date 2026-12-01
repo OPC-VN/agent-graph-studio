@@ -15,6 +15,8 @@ const FORMATS = ['svg', 'png', 'both'];
 const THEMES = ['light', 'dark', 'both'];
 const NO_BROWSER_WARNING = 'PNG chưa xuất: thiếu trình duyệt; đặt AGS_BROWSER';
 
+const SVG_ENGINE_FRAME_WARNING = 'SVG giữ khung engine; dùng --format both để cắt sát';
+
 const tail = (text) => String(text || '').trim().slice(-400);
 
 // Tên đích cho một đuôi: [{ theme, dest }].
@@ -37,6 +39,7 @@ async function exportDiagram(opts) {
   let run = null;
   let workdir = null;
   let browserBlocked = 0;
+  let result = null;
   const finish = (partial) => makeReceipt({
     command: 'export',
     type,
@@ -79,13 +82,25 @@ async function exportDiagram(opts) {
     const baked = await bakeSvg(run, loaded, workdir);
 
     // Mỗi nửa (SVG; PNG từng chủ đề) chạy riêng: nửa hỏng không làm mất nửa đạt.
+    // PNG chạy trước vì nó đo khung bao nội dung; SVG ra đích được viết lại khung theo đúng khung đó (chỉ khi có PNG cùng theme).
+    const crops = {};
     const jobs = [];
-    if (svgTargets.length) jobs.push(() => copyAll(svgTargets.map((t) => baked[t.theme]), svgTargets.map((t) => t.dest), written));
     for (const t of pngTargets) {
       jobs.push(() => exportPngHalf({
         run, html, svg: baked[t.theme], theme: t.theme, dest: t.dest, scale, workdir, env: opts.env || process.env, warnings, written,
         addBrowserBlocked: (n) => { browserBlocked += n; },
+        setCrop: (crop) => { crops[t.theme] = crop; },
       }));
+    }
+    if (svgTargets.length) {
+      jobs.push(() => {
+        const sources = svgTargets.map((t) => {
+          if (crops[t.theme]) return writeCroppedSvg(baked[t.theme], crops[t.theme], path.join(workdir, `crop-${t.theme}.svg`));
+          warnings.push(format === 'svg' ? SVG_ENGINE_FRAME_WARNING : `${SVG_ENGINE_FRAME_WARNING} (PNG ${t.theme} không xuất được nên không đo khung)`);
+          return baked[t.theme];
+        });
+        copyAll(sources, svgTargets.map((t) => t.dest), written);
+      });
     }
     for (const job of jobs) {
       try {
@@ -97,14 +112,35 @@ async function exportDiagram(opts) {
       }
     }
     const outputs = written.map(outputEntry);
-    if (errors.length) return finish({ outputs, warnings, errors, exitCode });
-    return finish({ outputs, warnings });
+    result = errors.length ? finish({ outputs, warnings, errors, exitCode }) : finish({ outputs, warnings });
   } catch (e) {
-    if (e instanceof Fail) return finish({ errors: e.errors, exitCode: e.exitCode });
-    return finish({ errors: [{ code: 'E_INTERNAL', path: '', message: String(e && e.message || e) }], exitCode: 5 });
+    if (e instanceof Fail) result = finish({ errors: e.errors, exitCode: e.exitCode });
+    else result = finish({ errors: [{ code: 'E_INTERNAL', path: '', message: String(e && e.message || e) }], exitCode: 5 });
   } finally {
-    if (workdir) fs.rmSync(workdir, { recursive: true, force: true });
+    // Dọn không làm mất biên nhận: thư mục còn bị giữ (EBUSY) thì chỉ thêm cảnh báo.
+    if (workdir) {
+      try { fs.rmSync(workdir, { recursive: true, force: true }); } catch (e) {
+        if (result) result.warnings.push(`Chưa xoá được thư mục tạm ${workdir}: ${e.code || e.message}`);
+      }
+    }
   }
+  return result;
+}
+
+// Viết lại thuộc tính khung của thẻ svg gốc (viewBox, width, height) theo `crop` (đơn vị viewBox); không đụng nội dung.
+function writeCroppedSvg(src, { crop, viewBox, svg }, dst) {
+  const text = fs.readFileSync(src, 'utf8');
+  const m = /<svg\b[^>]*>/.exec(text);
+  if (!m) throw fail(5, 'E_ENGINE', 'SVG bake không có thẻ gốc <svg>.');
+  const num = (n) => String(Math.round(n * 100) / 100);
+  const width = svg.width * (crop.w / viewBox.w);
+  const height = svg.height * (crop.h / viewBox.h);
+  const root = m[0]
+    .replace(/\sviewBox="[^"]*"/, ` viewBox="${num(crop.x)} ${num(crop.y)} ${num(crop.w)} ${num(crop.h)}"`)
+    .replace(/\swidth="[^"]*"/, ` width="${num(width)}"`)
+    .replace(/\sheight="[^"]*"/, ` height="${num(height)}"`);
+  fs.writeFileSync(dst, text.slice(0, m.index) + root + text.slice(m.index + m[0].length), 'utf8');
+  return dst;
 }
 
 // export-svg --theme both -> { light, dark } trong thư mục lượt chạy (bake thuần Node, FR3.1).
@@ -116,7 +152,7 @@ async function bakeSvg(run, loaded, workdir) {
   return baked;
 }
 
-async function exportPngHalf({ run, html, svg, theme, dest, scale, workdir, env, warnings, written, addBrowserBlocked }) {
+async function exportPngHalf({ run, html, svg, theme, dest, scale, workdir, env, warnings, written, addBrowserBlocked, setCrop }) {
   const exe = await findBrowser(env);
   if (!exe) {
     warnings.push(NO_BROWSER_WARNING);
@@ -143,6 +179,7 @@ async function exportPngHalf({ run, html, svg, theme, dest, scale, workdir, env,
     throw reject(6, 'E_POLICY_BROWSER', 'Mã chèn trong trang đã chạy (window.__pwned được đặt); không giữ PNG.');
   }
   copyAll([tmpPng], [dest], written);
+  if (r.report.crop) setCrop({ crop: r.report.crop, viewBox: r.report.viewBox, svg: r.report.svg });
 }
 
 // Chép ra đích không ghi đè; lỗi giữa chừng thì xoá phần đã chép của lần gọi này.

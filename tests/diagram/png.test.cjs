@@ -18,6 +18,9 @@ const { exportDiagram } = require('../../scripts/diagram/export.cjs');
 const { findBrowser } = require('../../scripts/diagram/lib/browser.cjs');
 const { SUPPORTED_TYPES } = require('../../scripts/diagram/lib/paths.cjs');
 const engineModule = require('../../scripts/diagram/lib/run-engine.cjs');
+const dgram = require('node:dgram');
+const { spawn } = require('node:child_process');
+const { runPng } = require('../../scripts/diagram/lib/browser.cjs');
 const { readIhdr, decodePng, diffRatio } = require('./png-reader.cjs');
 
 const BROWSER_PATHS = [process.env.AGS_BROWSER,
@@ -26,6 +29,7 @@ const BROWSER_PATHS = [process.env.AGS_BROWSER,
 const HAS_BROWSER = BROWSER_PATHS.some((p) => fs.existsSync(p));
 const NEEDS_BROWSER = HAS_BROWSER ? {} : { skip: 'máy không có Edge/Chrome (đặt AGS_BROWSER); ca này không tính Đạt cho SC2/SC3' };
 
+const MIN_CLICKS = 5; // HTML mẫu có từ 35 phần tử bấm được; ngưỡng thấp để không dính đếm của từng loại
 const mkOut = () => fs.mkdtempSync(path.join(os.tmpdir(), 'tk6-out-'));
 const rm = (d) => fs.rmSync(d, { recursive: true, force: true });
 const spec = (name) => path.join(fx, `${name}.json`);
@@ -207,7 +211,7 @@ test('runtime_does_not_execute_injected_after_clicks', NEEDS_BROWSER, async () =
       const reports = rec.runs.slice(before).flatMap((x) => jsonLines(x.stdout)).filter((j) => j.ok !== undefined);
       assert.equal(reports.length, 1, type);
       assert.equal(reports[0].pwned, null, `${type}: window.__pwned đã được đặt`);
-      assert.ok(reports[0].clicks > 0, `${type}: không bấm được phần tử nào`);
+      assert.ok(reports[0].clicks >= MIN_CLICKS, `${type}: chỉ bấm được ${reports[0].clicks} phần tử (cần >= ${MIN_CLICKS})`);
       assert.equal(reports[0].blocked_browser, 0, type);
     }
   } finally { rec.restore(); rm(dir); }
@@ -228,4 +232,83 @@ test('vietnamese_png_matches_reference', NEEDS_BROWSER, async () => {
     const ratio = diffRatio(decodePng(fs.readFileSync(out)), decodePng(fs.readFileSync(REF_PNG)));
     assert.ok(ratio <= 0.02, `PNG tiếng Việt lệch ${(ratio * 100).toFixed(2)} % pixel so với tham chiếu (ngưỡng 2 %)`);
   } finally { rm(dir); }
+});
+
+test('blocks_webrtc_udp', NEEDS_BROWSER, async () => {
+  // WebRTC gửi UDP tới IP viết thẳng, Fetch và host-resolver không thấy: cờ trình duyệt phải chặn.
+  const server = dgram.createSocket('udp4');
+  const received = [];
+  server.on('message', (m) => received.push(m.length));
+  await new Promise((resolve) => server.bind(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const dir = mkOut();
+  try {
+    const html = await builtHtml(spec('workflow'), dir);
+    const tampered = fs.readFileSync(html, 'utf8')
+      .replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/i, '')
+      .replace('</body>', `<script>var pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:${port}' }] }); pc.createDataChannel('x'); pc.createOffer().then(function (o) { return pc.setLocalDescription(o); });</script></body>`);
+    fs.writeFileSync(html, tampered, 'utf8');
+    const r = await exportDiagram({ spec: spec('workflow'), html, format: 'png' });
+    assert.equal(r.exitCode, 0, JSON.stringify(r.errors));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    assert.deepEqual(received, [], `máy chủ UDP cục bộ nhận ${received.length} gói từ trình duyệt`);
+  } finally { server.close(); rm(dir); }
+});
+
+test('png_and_svg_are_cropped_to_content', NEEDS_BROWSER, async () => {
+  const dir = mkOut();
+  try {
+    const html = await builtHtml(spec('architecture'), dir);
+    const engineFrame = path.join(dir, 'engine-frame.html');
+    fs.copyFileSync(html, engineFrame);
+    // --format svg một mình: giữ khung engine và nói rõ.
+    const only = await exportDiagram({ spec: spec('architecture'), html: engineFrame, format: 'svg' });
+    assert.equal(only.ok, true, JSON.stringify(only.errors));
+    assert.ok(only.warnings.includes('SVG giữ khung engine; dùng --format both để cắt sát'), JSON.stringify(only.warnings));
+    const canvas = viewBoxOf(only.outputs[0].path);
+    // --format both: PNG cắt theo khung bao nội dung + lề 24, SVG viết lại khung cho khớp.
+    const both = await exportDiagram({ spec: spec('architecture'), html, format: 'both' });
+    assert.equal(both.ok, true, JSON.stringify(both.errors));
+    const svg = both.outputs.find((o) => o.path.endsWith('.svg')).path;
+    const png = both.outputs.find((o) => o.path.endsWith('.png')).path;
+    const cropped = viewBoxOf(svg);
+    assert.ok(cropped.w * cropped.h < canvas.w * canvas.h * 0.9, `khung chưa được cắt: ${cropped.w}x${cropped.h} so canvas ${canvas.w}x${canvas.h}`);
+    const root = /<svg\b[^>]*>/.exec(fs.readFileSync(svg, 'utf8'))[0];
+    assert.equal(Number(/\swidth="([^"]+)"/.exec(root)[1]), cropped.w, 'width gốc phải theo viewBox mới');
+    assert.equal(Number(/\sheight="([^"]+)"/.exec(root)[1]), cropped.h, 'height gốc phải theo viewBox mới');
+    const img = decodePng(fs.readFileSync(png));
+    assert.equal(img.width, Math.round(cropped.w * 2), 'PNG scale 2 rộng đúng khung đã cắt');
+    assert.equal(img.height, Math.round(cropped.h * 2));
+    // Dải trống toàn màu nền ở mép trên/dưới (cho phép chấm lưới mờ) không quá 10 % chiều cao.
+    const bg = [img.data[0], img.data[1], img.data[2]];
+    const rowBlank = (y) => {
+      for (let x = 0; x < img.width; x += 1) {
+        for (let c = 0; c < 3; c += 1) if (Math.abs(img.data[(y * img.width + x) * img.channels + c] - bg[c]) > 12) return false;
+      }
+      return true;
+    };
+    let top = 0;
+    while (top < img.height && rowBlank(top)) top += 1;
+    let bottom = 0;
+    while (bottom < img.height && rowBlank(img.height - 1 - bottom)) bottom += 1;
+    assert.ok(top <= img.height * 0.1, `dải trống phía trên ${top}/${img.height} px`);
+    assert.ok(bottom <= img.height * 0.1, `dải trống phía dưới ${bottom}/${img.height} px`);
+  } finally { rm(dir); }
+});
+
+test('run_png_kills_orphan_browser_by_reported_pid', async () => {
+  // png.mjs có thể thoát (close() ném) mà trình duyệt còn sống: lớp bọc diệt theo browser_pid đã báo.
+  const orphan = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+  const original = engineModule.runEngine;
+  engineModule.runEngine = async () => ({ code: 1, stdout: `${JSON.stringify({ browser_pid: orphan.pid })}
+`, stderr: 'Chrome did not exit', blocked: 0 });
+  try {
+    const r = await runPng({ exe: process.execPath, html: 'x', svg: 'y', png: 'z', theme: 'light', scale: 1, cwd: os.tmpdir() });
+    assert.equal(r.code, 1);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    assert.throws(() => process.kill(orphan.pid, 0), (e) => e.code === 'ESRCH', 'tiến trình mồ côi còn sống');
+  } finally {
+    engineModule.runEngine = original;
+    try { orphan.kill('SIGKILL'); } catch { /* đã chết */ }
+  }
 });
