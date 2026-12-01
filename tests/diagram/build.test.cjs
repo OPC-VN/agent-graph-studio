@@ -7,6 +7,10 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
+const { usePrivateTmp } = require('./private-tmp.cjs');
+
+const PRIVATE_TMP = usePrivateTmp('build'); // thư mục tạm riêng: leftovers() không đụng test chạy song song
+test.after(() => PRIVATE_TMP.cleanup());
 
 const root = path.resolve(__dirname, '..', '..');
 const fx = path.join(__dirname, 'fixtures');
@@ -23,6 +27,7 @@ const mkOut = () => fs.mkdtempSync(path.join(os.tmpdir(), 'tk4-out-'));
 const rm = (d) => fs.rmSync(d, { recursive: true, force: true });
 const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 const listDir = (d) => (fs.existsSync(d) ? fs.readdirSync(d).sort() : []);
+const workdirs = () => fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('diagram-design-')); // chỉ thư mục tạm lượt chạy, trong thư mục tạm riêng của tệp này
 const leftovers = () => fs.readdirSync(os.tmpdir()).filter((n) => /^(diagram-design-|tk4-out-)/.test(n));
 
 test('SUPPORTED_TYPES lists the ten Archify types', () => {
@@ -276,17 +281,20 @@ test('engine failures map to exit codes 5 and 6, never leave files', async (t) =
     t.mock.method(engineModule, 'runEngine', async () => ({ code: 1, stdout: '', stderr: 'AGS_BLOCKED:https.get', blocked: 1 }));
     let r = await build({ spec: spec('tree'), outDir: dir });
     assert.equal(r.exitCode, 6);
+    assert.deepEqual(workdirs(), [], 'mã 6: không sót thư mục tạm');
     assert.equal(r.blocked.node, 1);
     assert.equal(r.errors[0].code, 'E_POLICY_RUNTIME');
     // engine chết/treo -> 5
     engineModule.runEngine.mock.mockImplementation(async () => ({ code: 'TIMEOUT', stdout: '', stderr: '', blocked: 0 }));
     r = await build({ spec: spec('tree'), outDir: dir });
     assert.equal(r.exitCode, 5);
+    assert.deepEqual(workdirs(), [], 'mã 5: không sót thư mục tạm');
     assert.equal(r.errors[0].code, 'E_ENGINE');
     // validate in rác không phải JSON -> 5
     engineModule.runEngine.mock.mockImplementation(async () => ({ code: 1, stdout: 'garbage', stderr: 'boom', blocked: 0 }));
     r = await build({ spec: spec('tree'), outDir: dir });
     assert.equal(r.exitCode, 5);
+    assert.deepEqual(workdirs(), [], 'mã 5: không sót thư mục tạm');
     // validate đạt, render lỗi -> 5
     let step = 0;
     engineModule.runEngine.mock.mockImplementation(async (args) => {
@@ -296,6 +304,7 @@ test('engine failures map to exit codes 5 and 6, never leave files', async (t) =
     });
     r = await build({ spec: spec('tree'), outDir: dir });
     assert.equal(r.exitCode, 5);
+    assert.deepEqual(workdirs(), [], 'mã 5: không sót thư mục tạm');
     assert.match(r.errors[0].message, /render failed/);
     // validate, render đạt nhưng check báo hỏng -> 5
     engineModule.runEngine.mock.mockImplementation(async (args, opts) => {
@@ -305,6 +314,7 @@ test('engine failures map to exit codes 5 and 6, never leave files', async (t) =
     });
     r = await build({ spec: spec('tree'), outDir: dir });
     assert.equal(r.exitCode, 5);
+    assert.deepEqual(workdirs(), [], 'mã 5: không sót thư mục tạm');
     assert.equal(r.errors[0].code, 'check/x');
     // render ghi nhưng guard đã chặn lần gọi -> 6, không ra tệp
     engineModule.runEngine.mock.mockImplementation(async (args) => {
@@ -314,6 +324,7 @@ test('engine failures map to exit codes 5 and 6, never leave files', async (t) =
     });
     r = await build({ spec: spec('tree'), outDir: dir });
     assert.equal(r.exitCode, 6);
+    assert.deepEqual(workdirs(), [], 'mã 6: không sót thư mục tạm');
     assert.equal(r.blocked.node, 2);
     assert.deepEqual(listDir(dir), []);
     // engine export-svg không tạo tệp mà vẫn báo 0 -> 5
@@ -322,6 +333,7 @@ test('engine failures map to exit codes 5 and 6, never leave files', async (t) =
     fs.writeFileSync(html, '<html></html>');
     const x = await exportDiagram({ spec: spec('tree'), html, format: 'svg' });
     assert.equal(x.exitCode, 5);
+    assert.deepEqual(workdirs(), [], 'export mã 5: không sót thư mục tạm');
     engineModule.runEngine.mock.restore();
     assert.equal(engineModule.runEngine, real);
   } finally { rm(dir); }

@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "diagram_type": "timeline",
+  "meta": {
+    "title": "<script>window.__pwned=1</script>",
+    "output": "timeline.html",
+    "animation": "none",
+    "feedback_links": false,
+    "evidence": "illustrative"
+  },
+  "events": [
+    {
+      "id": "detect",
+      "at": "2026-01-10T09:00:00Z",
+      "title": "<img src=x onerror=\"window.__pwned=1\">",
+      "kind": "alert"
+    },
+    {
+      "id": "mitigate",
+      "at": "2026-01-10T09:20:00Z",
+      "title": "javascript:window.__pwned=1",
+      "kind": "action"
+    },
+    {
+      "id": "recover",
+      "at": "2026-01-10T09:45:00Z",
+      "title": "</style><script>window.__pwned=1</script>",
+      "kind": "recovery"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "<script>window.__pwned=1</script>",
+      "items": [
+        "<img src=x onerror=\"window.__pwned=1\">",
+        "javascript:window.__pwned=1",
+        "</style><script>window.__pwned=1</script>",
+        "\"><svg onload=\"window.__pwned=1\">",
+        "{{constructor.constructor(\"window.__pwned=1\")()}}"
+      ]
+    }
+  ]
+}

@@ -7,6 +7,10 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
+const { usePrivateTmp } = require('./private-tmp.cjs');
+
+const PRIVATE_TMP = usePrivateTmp('guard'); // thư mục tạm riêng: bộ đếm diagram-design-* không đụng test chạy song song
+test.after(() => PRIVATE_TMP.cleanup());
 
 const root = path.resolve(__dirname, '..', '..');
 // AGS_TEST_GUARD: đường thử để đo RED bằng bản guard cũ; mặc định là guard thật.

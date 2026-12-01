@@ -7,6 +7,7 @@ const path = require('node:path');
 const { makeReceipt, outputEntry } = require('./lib/receipt.cjs');
 const { Fail, fail, loadSpec, makeWorkdir, EngineRun, engineFailure, copyExclusive } = require('./lib/engine-steps.cjs');
 const { layoutOf } = require('./build.cjs');
+const { checkSpec } = require('./lib/policy.cjs');
 
 const FORMATS = ['svg', 'png', 'both'];
 const THEMES = ['light', 'dark', 'both'];
@@ -31,6 +32,8 @@ async function exportDiagram(opts) {
     const loaded = loadSpec(opts.spec);
     type = loaded.type;
     layout = layoutOf(type, loaded.spec);
+    const forbidden = checkSpec(loaded.spec);
+    if (forbidden.length) throw new Fail(2, forbidden);
 
     const html = path.resolve(String(opts.html || ''));
     if (!fs.existsSync(html) || !fs.statSync(html).isFile()) throw fail(2, 'E_HTML_MISSING', `Không thấy tệp HTML: ${html}`);

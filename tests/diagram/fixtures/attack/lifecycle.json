@@ -1,0 +1,83 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "<img src=x onerror=\"window.__pwned=1\">",
+    "output": "lifecycle.html",
+    "animation": "none",
+    "feedback_links": false
+  },
+  "mainPath": [
+    "created",
+    "paid",
+    "shipped",
+    "done"
+  ],
+  "states": [
+    {
+      "id": "created",
+      "type": "start",
+      "label": "Created",
+      "explanation": "javascript:window.__pwned=1"
+    },
+    {
+      "id": "paid",
+      "type": "active",
+      "label": "Paid",
+      "explanation": "</style><script>window.__pwned=1</script>"
+    },
+    {
+      "id": "shipped",
+      "type": "waiting",
+      "label": "Shipped",
+      "explanation": "\"><svg onload=\"window.__pwned=1\">"
+    },
+    {
+      "id": "done",
+      "type": "success",
+      "label": "Delivered",
+      "explanation": "{{constructor.constructor(\"window.__pwned=1\")()}}"
+    },
+    {
+      "id": "cancelled",
+      "type": "failure",
+      "label": "Cancelled",
+      "explanation": "<script>window.__pwned=1</script>"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "created",
+      "to": "paid",
+      "label": "payment"
+    },
+    {
+      "from": "paid",
+      "to": "shipped",
+      "label": "dispatch"
+    },
+    {
+      "from": "shipped",
+      "to": "done",
+      "label": "arrival"
+    },
+    {
+      "from": "created",
+      "to": "cancelled",
+      "label": "timeout"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "<script>window.__pwned=1</script>",
+      "items": [
+        "<img src=x onerror=\"window.__pwned=1\">",
+        "javascript:window.__pwned=1",
+        "</style><script>window.__pwned=1</script>",
+        "\"><svg onload=\"window.__pwned=1\">",
+        "{{constructor.constructor(\"window.__pwned=1\")()}}"
+      ]
+    }
+  ]
+}

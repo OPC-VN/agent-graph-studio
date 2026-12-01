@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Online shop architecture",
+    "output": "architecture.html",
+    "animation": "none",
+    "feedback_links": false,
+    "subtitle": "Web, API, database and payment provider"
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "web",
+      "type": "frontend",
+      "label": "Web app",
+      "sublabel": "Browser client",
+      "sources": [
+        {
+          "path": "src/app.ts",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "Order API",
+      "sublabel": "REST service"
+    },
+    {
+      "id": "queue",
+      "type": "messagebus",
+      "label": "Event queue"
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "Orders DB",
+      "sublabel": "PostgreSQL"
+    },
+    {
+      "id": "pay",
+      "type": "external",
+      "label": "Payment provider"
+    }
+  ],
+  "connections": [
+    {
+      "from": "web",
+      "to": "api",
+      "label": "HTTPS"
+    },
+    {
+      "from": "api",
+      "to": "db",
+      "label": "SQL"
+    },
+    {
+      "from": "api",
+      "to": "queue",
+      "label": "publish"
+    },
+    {
+      "from": "api",
+      "to": "pay",
+      "label": "charge"
+    }
+  ]
+}

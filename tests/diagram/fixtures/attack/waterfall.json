@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "diagram_type": "waterfall",
+  "meta": {
+    "title": "<script>window.__pwned=1</script>",
+    "output": "waterfall.html",
+    "animation": "none",
+    "feedback_links": false,
+    "evidence": "illustrative",
+    "unit": "ms"
+  },
+  "spans": [
+    {
+      "id": "req",
+      "name": "<img src=x onerror=\"window.__pwned=1\">",
+      "start": 0,
+      "end": 240
+    },
+    {
+      "id": "auth",
+      "name": "javascript:window.__pwned=1",
+      "start": 10,
+      "end": 60,
+      "parent": "req"
+    },
+    {
+      "id": "dbw",
+      "name": "</style><script>window.__pwned=1</script>",
+      "start": 70,
+      "end": 150,
+      "parent": "req"
+    },
+    {
+      "id": "pay",
+      "name": "\"><svg onload=\"window.__pwned=1\">",
+      "start": 160,
+      "end": 230,
+      "parent": "req"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "<script>window.__pwned=1</script>",
+      "items": [
+        "<img src=x onerror=\"window.__pwned=1\">",
+        "javascript:window.__pwned=1",
+        "</style><script>window.__pwned=1</script>",
+        "\"><svg onload=\"window.__pwned=1\">",
+        "{{constructor.constructor(\"window.__pwned=1\")()}}"
+      ]
+    }
+  ]
+}

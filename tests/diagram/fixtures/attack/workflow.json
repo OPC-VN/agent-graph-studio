@@ -1,0 +1,87 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "<img src=x onerror=\"window.__pwned=1\">",
+    "output": "workflow.html",
+    "animation": "none",
+    "feedback_links": false
+  },
+  "lanes": [
+    {
+      "id": "customer",
+      "label": "Customer"
+    },
+    {
+      "id": "agent",
+      "label": "Support agent"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "open",
+      "lane": "customer",
+      "col": 0,
+      "type": "frontend",
+      "label": "Open ticket",
+      "explanation": "javascript:window.__pwned=1",
+      "tag": "</style><script>window.__pwned=1</script>"
+    },
+    {
+      "id": "triage",
+      "lane": "agent",
+      "col": 1,
+      "type": "backend",
+      "label": "Triage",
+      "explanation": "\"><svg onload=\"window.__pwned=1\">",
+      "tag": "{{constructor.constructor(\"window.__pwned=1\")()}}"
+    },
+    {
+      "id": "fix",
+      "lane": "agent",
+      "col": 2,
+      "type": "backend",
+      "label": "Resolve",
+      "explanation": "<script>window.__pwned=1</script>",
+      "tag": "<img src=x onerror=\"window.__pwned=1\">"
+    },
+    {
+      "id": "confirm",
+      "lane": "customer",
+      "col": 3,
+      "type": "frontend",
+      "label": "Confirm fix",
+      "explanation": "javascript:window.__pwned=1",
+      "tag": "</style><script>window.__pwned=1</script>"
+    }
+  ],
+  "edges": [
+    {
+      "from": "open",
+      "to": "triage",
+      "label": "submit"
+    },
+    {
+      "from": "triage",
+      "to": "fix"
+    },
+    {
+      "from": "fix",
+      "to": "confirm",
+      "label": "notify"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "<script>window.__pwned=1</script>",
+      "items": [
+        "<img src=x onerror=\"window.__pwned=1\">",
+        "javascript:window.__pwned=1",
+        "</style><script>window.__pwned=1</script>",
+        "\"><svg onload=\"window.__pwned=1\">",
+        "{{constructor.constructor(\"window.__pwned=1\")()}}"
+      ]
+    }
+  ]
+}

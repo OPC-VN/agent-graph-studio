@@ -1,10 +1,11 @@
 'use strict';
-// Lệnh build: đặc tả -> validate -> render -> check -> một tệp HTML ở đích (agent-graph-studio:SPR-01, TK4).
+// Lệnh build: đặc tả -> chính sách -> validate -> render -> check -> CSP + kiểm HTML -> một tệp HTML ở đích (agent-graph-studio:SPR-01, TK4, TK5).
 // Không dùng deliver/finalize của Archify; engine chỉ ghi trong thư mục tạm của lượt chạy.
 const fs = require('node:fs');
 const path = require('node:path');
 const { PathError, slug, resolveOut } = require('./lib/paths.cjs');
 const { makeReceipt, outputEntry } = require('./lib/receipt.cjs');
+const { checkSpec, injectCsp, checkHtml } = require('./lib/policy.cjs');
 const { Fail, fail, loadSpec, makeWorkdir, EngineRun, parseJson, engineFailure, copyExclusive } = require('./lib/engine-steps.cjs');
 
 const LAYOUTS = ['auto', 'elk', 'archify'];
@@ -31,6 +32,8 @@ async function build(opts) {
     const loaded = loadSpec(opts.spec);
     type = loaded.type;
     layout = layoutOf(type, loaded.spec);
+    const forbidden = checkSpec(loaded.spec);
+    if (forbidden.length) throw new Fail(2, forbidden);
     const wanted = opts.layout || 'auto';
     if (!LAYOUTS.includes(wanted)) throw fail(64, 'E_BAD_OPTION', `--layout phải là ${LAYOUTS.join('|')}`);
     if (wanted === 'elk') throw fail(2, 'E_LAYOUT_UNAVAILABLE', 'Dàn trang ELK chưa có trong bản này.');
@@ -59,6 +62,14 @@ async function build(opts) {
       if (diags.length) throw new Fail(5, diags.map((d) => ({ code: String(d.code || 'E_CHECK'), path: '', message: String(d.message || '') })));
       throw engineFailure('check', checked);
     }
+
+    let html;
+    try { html = injectCsp(fs.readFileSync(tmpHtml, 'utf8')); } catch (e) {
+      throw fail(5, e.code || 'E_CSP', String(e.message || e));
+    }
+    const htmlProblems = checkHtml(html);
+    if (htmlProblems.length) throw new Fail(6, htmlProblems.map((d) => ({ code: d.code, path: '', message: d.message })));
+    fs.writeFileSync(tmpHtml, html, 'utf8');
 
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     copyExclusive(tmpHtml, dest);
