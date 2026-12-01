@@ -17,6 +17,10 @@ Tại gốc gói, chạy `node scripts/technical.cjs` để lấy biên nhận k
 
 Chỉ chạy profile khi có quyền xử lý 11 blob được chọn. Stdout chỉ gồm profile, số lượng và digest. Thiếu runtime hoặc pin khác thì dừng; không tự sửa quyền, cài dependency hay mở rộng nguồn. Người có quyền tự mở bản xem bảo vệ hiện có theo hồ sơ B05 cục bộ; agent không nạp HTML vào cuộc trò chuyện với model.
 
+## Skill `diagram-design`
+
+Chạy từ `skills/diagram-design/`: `node ../../scripts/diagram.cjs route "<tình huống>" --json` gợi ý loại sơ đồ và dàn trang; `build --spec <file.json>` ra trang HTML; `export --spec <file.json> --html <file.html> --format both` ra SVG và PNG. Đặc tả bắt đầu từ `skills/diagram-design/examples/<loại>.json`. Đầu ra ghi vào `--out-dir`, không có thì `AGS_DIAGRAM_OUT`, không có nữa thì `workspaces/agent-graph-studio/diagrams` dưới gốc OpcOS. PNG cần Edge hoặc Chrome (không tìm thấy thì đặt `AGS_BROWSER`; nếu không có sẽ thoát mã 4). Chạy offline dưới lớp chặn mạng và tiến trình, không bao giờ ghi đè tệp có sẵn.
+
 ## Thư mục tạo khi cài
 
 Gói không tự cấp runtime. Host có thể tạo cache và cấu hình khi cài; runtime và dữ liệu đã có nằm ngoài gói trong workspace OpcOS. Kiểm quyền động, refresh, provider và host UAT là công việc riêng.

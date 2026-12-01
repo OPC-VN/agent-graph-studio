@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 'use strict';
-// Phân lệnh diagram: build | export (| route, do TK8). Mã thoát theo hợp đồng bàn giao của PLAN
+// Phân lệnh diagram: route | build | export. Mã thoát theo hợp đồng bàn giao của PLAN
 // (0 đạt · 2 đặc tả sai · 3 đích đã có · 4 thiếu trình duyệt (PNG) · 5 engine lỗi · 6 vi phạm chính sách · 64 sai cú pháp).
 const { build } = require('./diagram/build.cjs');
 const { exportDiagram } = require('./diagram/export.cjs');
+const { route } = require('./diagram/route.cjs');
 const { defaultOutDir } = require('./diagram/lib/paths.cjs');
 const { makeReceipt } = require('./diagram/lib/receipt.cjs');
 
 const USAGE = [
   'Cú pháp:',
+  '  node scripts/diagram.cjs route "<tình huống>" [--json]',
   '  node scripts/diagram.cjs build --spec <file.json> [--out-dir <dir>] [--name <slug>] [--layout auto|elk|archify] [--json]',
   '  node scripts/diagram.cjs export --spec <file.json> --html <file.html> [--format svg|png|both] [--theme light|dark|both] [--scale 1-4] [--layout auto|elk|archify] [--json]',
 ].join('\n');
@@ -53,11 +55,38 @@ function human(r) {
   return lines.join('\n');
 }
 
+function routeCommand(rest) {
+  const started = Date.now();
+  const json = rest.includes('--json');
+  const words = rest.filter((a) => a !== '--json');
+  if (words.length !== 1 || words[0].startsWith('--') || !words[0].trim()) {
+    const receipt = usageReceipt('route', 'Cú pháp: route "<tình huống>" [--json] (đúng một câu, đặt trong dấu nháy)');
+    if (json) process.stdout.write(`${JSON.stringify(receipt)}\n`);
+    else process.stderr.write(`${receipt.errors[0].message}\n${USAGE}\n`);
+    return 64;
+  }
+  const r = route(words[0]);
+  const receipt = makeReceipt({ command: 'route', type: r.type || '', layout: r.layout, duration_ms: Date.now() - started });
+  if (json) {
+    process.stdout.write(`${JSON.stringify({ ...receipt, route: { id: r.id, type: r.type, layout: r.layout, why: r.why, example: r.example, alternatives: r.alternatives } })}\n`);
+  } else {
+    process.stdout.write([
+      `Loại: ${r.type || '(theo nội dung; viết lại Mermaid thành đặc tả)'}`,
+      `Dàn trang: ${r.layout}`,
+      `Lý do: ${r.why}`,
+      `Mẫu đặc tả: ${r.example || '(không có)'}`,
+      `Phương án khác: ${r.alternatives.join(', ') || '(không)'}`,
+    ].join('\n') + '\n');
+  }
+  return 0;
+}
+
 async function main(argv) {
   const [command, ...rest] = argv;
   let receipt;
+  if (command === 'route') return routeCommand(rest);
   if (command !== 'build' && command !== 'export') {
-    receipt = usageReceipt(command || '', command === 'route' ? 'Lệnh route chưa có trong bản này (TK8).' : `Lệnh không biết: ${command || '(trống)'}`);
+    receipt = usageReceipt(command || '', `Lệnh không biết: ${command || '(trống)'}`);
     process.stderr.write(`${receipt.errors[0].message}\n${USAGE}\n`);
     return 64;
   }

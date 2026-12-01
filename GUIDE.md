@@ -17,6 +17,10 @@ From the package root, invoke `node scripts/technical.cjs` for the technical rec
 
 Run a profile only with authorization to process the 11 selected blobs. Stdout is limited to profile, counts and digests. If a pin or runtime is missing, stop; do not change permissions, install dependencies or widen inputs. The authorized user can open the existing protected preview from the local B05 handoff; the agent should not load its HTML into a model conversation.
 
+## Skill `diagram-design`
+
+Run from `skills/diagram-design/`: `node ../../scripts/diagram.cjs route "<situation>" --json` suggests the diagram type and layout; `build --spec <file.json>` writes the HTML page; `export --spec <file.json> --html <file.html> --format both` writes SVG and PNG. Specs start from `skills/diagram-design/examples/<type>.json`. Output goes to `--out-dir`, else `AGS_DIAGRAM_OUT`, else `workspaces/agent-graph-studio/diagrams` under the OpcOS root. PNG needs Edge or Chrome (set `AGS_BROWSER` if it is not found; exit code 4 otherwise). It runs offline under a network and process guard and never overwrites existing files.
+
 ## Directories created during installation
 
 The package does not provision its runtime. The host may create cache and configuration during installation; the pre-existing runtime and data are outside the package under the OpcOS workspace. Dynamic access control, refresh, provider integration and host UAT remain separate work.

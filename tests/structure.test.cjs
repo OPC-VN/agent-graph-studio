@@ -7,5 +7,5 @@ test('host manifests agree and declared skills and entrypoints exist',()=>{
   assert.ok(a.author.name);
   for(const x of [a,b,m.plugins[0]]){assert.equal(x.name,'agent-graph-studio');assert.equal(x.version,'0.1.0');assert.equal(x.license,'MIT');assert.equal(x.author.name,a.author.name);}
   assert.equal(m.owner.name,a.author.name);
-  for(const p of ['skills/ags-technical/SKILL.md','skills/ags-business/SKILL.md','scripts/technical.cjs','scripts/business.cjs'])assert.ok(fs.statSync(path.join(root,p)).isFile());
+  for(const p of ['skills/ags-technical/SKILL.md','skills/ags-business/SKILL.md','skills/diagram-design/SKILL.md','scripts/technical.cjs','scripts/business.cjs','scripts/diagram.cjs'])assert.ok(fs.statSync(path.join(root,p)).isFile());
 });

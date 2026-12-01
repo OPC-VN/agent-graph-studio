@@ -398,7 +398,7 @@ test('cli_build_export_exit_codes', () => {
     assert.equal(human.status, 0);
     assert.match(human.stdout, /tr\.html/);
     for (const args of [[], ['nope'], ['build'], ['build', '--spec', spec('tree'), '--bogus', 'x'], ['build', '--spec', spec('tree'), '--out-dir', dir, '--layout', 'zzz'],
-      ['export', '--spec', spec('tree'), '--html', 'x.html', '--format', 'gif'], ['export', '--spec', spec('tree'), '--html', 'x.html', '--scale', '9'], ['export', '--spec', spec('tree'), '--html', 'x.html', '--theme', 'auto'], ['route', 'x']]) {
+      ['export', '--spec', spec('tree'), '--html', 'x.html', '--format', 'gif'], ['export', '--spec', spec('tree'), '--html', 'x.html', '--scale', '9'], ['export', '--spec', spec('tree'), '--html', 'x.html', '--theme', 'auto'], ['unknown-command', 'x']]) {
       const r = run(args);
       assert.equal(r.status, 64, `${args.join(' ')} -> ${r.status}`);
     }
