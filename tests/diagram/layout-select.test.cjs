@@ -102,8 +102,9 @@ test('export_uses_same_elk_layout_as_build', async () => {
 
 test('cli_export_accepts_layout_flag', () => {
   const { spawnSync } = require('node:child_process');
+  const { standaloneEnv } = require('../standalone-env.cjs');
   const cli = path.join(__dirname, '..', '..', 'scripts', 'diagram.cjs');
-  const r = spawnSync(process.execPath, [cli, 'export', '--spec', specPath('tree'), '--html', 'x.html', '--layout', 'elk', '--json'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [cli, 'export', '--spec', specPath('tree'), '--html', 'x.html', '--layout', 'elk', '--json'], { encoding: 'utf8', env: standaloneEnv() });
   assert.equal(r.status, 2);
   assert.equal(JSON.parse(r.stdout).errors[0].code, 'E_LAYOUT_UNSUPPORTED');
 });

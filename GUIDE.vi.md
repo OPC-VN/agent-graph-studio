@@ -2,7 +2,7 @@
 
 [English](GUIDE.md) · [README](README.vi.md)
 
-Dùng Windows, Node và runtime workspace đã review. Nếu vị trí gói không giúp tìm gốc OpcOS, đặt `OPCOS_ROOT`; nếu có cả hai, chúng phải khớp. Các lối vào kiểm marker và hash runtime trước khi gọi. Runtime bên dưới vẫn ghim máy và công cụ đã review; tìm được gốc không làm nó portable.
+Dùng Windows, Node và bộ chạy trong workspace đã được rà soát. Trong OpcOS, các lệnh dùng `python` để tìm trạm theo `workspace.station.json`. Bộ phân giải được tìm dưới `OPCOS_ROOT`, hoặc dưới thư mục cha của `OPCOS_WORKSPACES` nếu thiếu `OPCOS_ROOT`. Nếu lệnh cũng tìm được gốc OpcOS từ vị trí gói, hai đường gốc phải khớp. Trước khi chạy, lệnh kiểm tệp đánh dấu gốc và mã băm của `_dev/install-local/query-v1/run-batch.cjs` trong trạm đã phân giải. Bộ chạy vẫn gắn với máy và công cụ đã được rà soát.
 
 Sau khi sibling được đăng ký và checkout đã có, OpcOS cung cấp hai lệnh riêng để đăng ký marketplace cục bộ và cài plugin:
 
@@ -19,7 +19,7 @@ Chỉ chạy profile khi có quyền xử lý 11 blob được chọn. Stdout ch
 
 ## Skill `diagram-design`
 
-Chạy từ `skills/diagram-design/`: `node ../../scripts/diagram.cjs route "<tình huống>" --json` gợi ý loại sơ đồ và dàn trang; `build --spec <file.json>` ra trang HTML; `export --spec <file.json> --html <file.html> --format both` ra SVG và PNG. Đặc tả bắt đầu từ `skills/diagram-design/examples/<loại>.json`. Đầu ra ghi vào `--out-dir`, không có thì `AGS_DIAGRAM_OUT`, không có nữa thì `workspaces/agent-graph-studio/diagrams` dưới gốc OpcOS. PNG cần Edge hoặc Chrome (không tìm thấy thì đặt `AGS_BROWSER`; nếu không có sẽ thoát mã 4). Chạy offline dưới lớp chặn mạng và tiến trình, không bao giờ ghi đè tệp có sẵn.
+Chạy từ `skills/diagram-design/`: `node ../../scripts/diagram.cjs route "<tình huống>" --json` gợi ý loại sơ đồ và dàn trang; `build --spec <file.json>` ra trang HTML; `export --spec <file.json> --html <file.html> --format both` ra SVG và PNG. Đặc tả bắt đầu từ `skills/diagram-design/examples/<loại>.json`. Lệnh `build` chọn thư mục đầu ra theo thứ tự `--out-dir`, `AGS_DIAGRAM_OUT`, rồi `diagrams/` trong trạm đã phân giải. Trạm mặc định của OpcOS là `_STUDIOS/agent-graph-studio` dưới gốc workspaces. Lệnh `export` ghi cạnh tệp HTML đầu vào. PNG cần Edge hoặc Chrome (không tìm thấy thì đặt `AGS_BROWSER`; nếu không có sẽ thoát mã 4). Chạy offline dưới lớp chặn mạng và tiến trình, không bao giờ ghi đè tệp có sẵn.
 
 ## Thư mục tạo khi cài
 

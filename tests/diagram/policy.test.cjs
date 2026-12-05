@@ -8,6 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { usePrivateTmp } = require('./private-tmp.cjs');
+const { standaloneEnv } = require('../standalone-env.cjs');
 
 const PRIVATE_TMP = usePrivateTmp('policy');
 test.after(() => PRIVATE_TMP.cleanup());
@@ -321,7 +322,7 @@ test('cli build exits 2 for forbidden fields without running the engine', () => 
   const cli = path.join(root, 'scripts', 'diagram.cjs');
   const dir = mkOut();
   try {
-    const r = spawnSync(process.execPath, [cli, 'build', '--spec', path.join(fx, 'forbidden', 'sources.json'), '--out-dir', dir, '--json'], { encoding: 'utf8', windowsHide: true });
+    const r = spawnSync(process.execPath, [cli, 'build', '--spec', path.join(fx, 'forbidden', 'sources.json'), '--out-dir', dir, '--json'], { encoding: 'utf8', env: standaloneEnv(), windowsHide: true });
     assert.equal(r.status, 2, r.stderr);
     assert.equal(JSON.parse(r.stdout).errors[0].code, 'E_SOURCES');
     assert.deepEqual(fs.readdirSync(dir), []);

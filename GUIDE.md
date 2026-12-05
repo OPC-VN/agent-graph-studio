@@ -2,7 +2,7 @@
 
 [Tiếng Việt](GUIDE.vi.md) · [README](README.md)
 
-Use Windows, Node and the reviewed workspace runtime. If the package cannot discover the OpcOS root from its location, set `OPCOS_ROOT`; when both are available they must match. The entrypoints validate the root marker and exact runtime hash before invocation. The underlying runtime is still pinned to the reviewed machine and tools; root discovery does not make it portable.
+Use Windows, Node and the reviewed workspace runtime. In OpcOS, the entrypoints use `python` to resolve the station declared in `workspace.station.json`. They look for the resolver under `OPCOS_ROOT`, or under the parent of `OPCOS_WORKSPACES` when `OPCOS_ROOT` is unset. If they also discover an OpcOS root from the package location, the roots must match. They validate the root marker and the exact hash of `_dev/install-local/query-v1/run-batch.cjs` under the resolved station before running it. The runtime remains pinned to the reviewed machine and tools.
 
 After the sibling is registered and its checkout exists, OpcOS provides separate commands to register the local marketplace and install the plugin:
 
@@ -19,7 +19,7 @@ Run a profile only with authorization to process the 11 selected blobs. Stdout i
 
 ## Skill `diagram-design`
 
-Run from `skills/diagram-design/`: `node ../../scripts/diagram.cjs route "<situation>" --json` suggests the diagram type and layout; `build --spec <file.json>` writes the HTML page; `export --spec <file.json> --html <file.html> --format both` writes SVG and PNG. Specs start from `skills/diagram-design/examples/<type>.json`. Output goes to `--out-dir`, else `AGS_DIAGRAM_OUT`, else `workspaces/agent-graph-studio/diagrams` under the OpcOS root. PNG needs Edge or Chrome (set `AGS_BROWSER` if it is not found; exit code 4 otherwise). It runs offline under a network and process guard and never overwrites existing files.
+Run from `skills/diagram-design/`: `node ../../scripts/diagram.cjs route "<situation>" --json` suggests the diagram type and layout; `build --spec <file.json>` writes the HTML page; `export --spec <file.json> --html <file.html> --format both` writes SVG and PNG. Specs start from `skills/diagram-design/examples/<type>.json`. For `build`, output goes to `--out-dir`, then `AGS_DIAGRAM_OUT`, then the `diagrams/` subdirectory of the resolved station. The default station in OpcOS is `_STUDIOS/agent-graph-studio` under the workspaces root. `export` writes beside the input HTML. PNG needs Edge or Chrome (set `AGS_BROWSER` if it is not found; exit code 4 otherwise). It runs offline under a network and process guard and never overwrites existing files.
 
 ## Directories created during installation
 

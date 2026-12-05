@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { resolveStation } = require('../../station.cjs');
 
 const SUPPORTED_TYPES = Object.freeze(['architecture', 'workflow', 'sequence', 'dataflow', 'lifecycle', 'erd', 'tree', 'class', 'timeline', 'waterfall']);
 
@@ -28,8 +29,8 @@ function slug(title) {
 // Thư mục ra mặc định khi thiếu --out-dir.
 function defaultOutDir() {
   if (process.env.AGS_DIAGRAM_OUT) return path.resolve(process.env.AGS_DIAGRAM_OUT);
-  const root = process.env.OPCOS_ROOT || path.join(os.homedir(), 'OpcOS');
-  return path.join(root, 'workspaces', 'agent-graph-studio', 'diagrams');
+  const station = resolveStation() || path.join(os.homedir(), 'OpcOS', 'workspaces', 'agent-graph-studio');
+  return path.join(station, 'diagrams');
 }
 
 // outDir + tên (không đường dẫn) + đuôi -> đường đích; ném E_NAME_INVALID / E_EXISTS.

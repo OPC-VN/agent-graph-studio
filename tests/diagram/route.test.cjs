@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { standaloneEnv } = require('../standalone-env.cjs');
 
 const root = path.resolve(__dirname, '..', '..');
 const skillDir = path.join(root, 'skills', 'diagram-design');
@@ -15,7 +16,7 @@ const { checkSpec } = require('../../scripts/diagram/lib/policy.cjs');
 const { SUPPORTED_TYPES } = require('../../scripts/diagram/lib/paths.cjs');
 const { ELK_NODE_THRESHOLD } = require('../../scripts/diagram/lib/elk-layout.cjs');
 
-const cli = (args) => spawnSync(process.execPath, [path.join(root, 'scripts', 'diagram.cjs'), ...args], { encoding: 'utf8', cwd: os.tmpdir() });
+const cli = (args) => spawnSync(process.execPath, [path.join(root, 'scripts', 'diagram.cjs'), ...args], { encoding: 'utf8', cwd: os.tmpdir(), env: standaloneEnv() });
 
 test('route_table_has_12_rows', () => {
   assert.equal(ROUTE_TABLE.length, 12);

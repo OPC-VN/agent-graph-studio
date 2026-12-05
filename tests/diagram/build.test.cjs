@@ -8,6 +8,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { usePrivateTmp } = require('./private-tmp.cjs');
+const { standaloneEnv } = require('../standalone-env.cjs');
 
 const PRIVATE_TMP = usePrivateTmp('build'); // thư mục tạm riêng: leftovers() không đụng test chạy song song
 test.after(() => PRIVATE_TMP.cleanup());
@@ -376,7 +377,7 @@ test('slug_resolveOut_receipt_fieldPath', () => {
 
 test('cli_build_export_exit_codes', () => {
   const cli = path.join(root, 'scripts', 'diagram.cjs');
-  const run = (args) => spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', windowsHide: true });
+  const run = (args) => spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', env: standaloneEnv(), windowsHide: true });
   const dir = mkOut();
   try {
     const ok = run(['build', '--spec', spec('sequence'), '--out-dir', dir, '--name', 'seq', '--json']);
@@ -414,7 +415,7 @@ test('cli_uses_AGS_DIAGRAM_OUT_only_when_out_dir_missing', () => {
   const dir = mkOut();
   const other = mkOut();
   try {
-    const env = { ...process.env, AGS_DIAGRAM_OUT: dir };
+    const env = { ...standaloneEnv(), AGS_DIAGRAM_OUT: dir };
     const r = spawnSync(process.execPath, [cli, 'build', '--spec', spec('tree'), '--name', 'envout', '--json'], { encoding: 'utf8', env, windowsHide: true });
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(listDir(dir), ['envout.html']);

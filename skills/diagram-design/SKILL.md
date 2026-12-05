@@ -95,7 +95,7 @@ Khi cần biết trường nào hợp lệ, đọc đúng tệp (từ thư mục
 
 ## Nơi ghi đầu ra
 
-`--out-dir` nếu có; không có thì `AGS_DIAGRAM_OUT`; không có nữa thì `<OPCOS_ROOT>/workspaces/agent-graph-studio/diagrams`. Tên HTML là `<loại>-<slug-tiêu-đề>.html` (đổi bằng `--name`); SVG và PNG nằm cạnh HTML, cùng tên gốc (`-light`/`-dark` khi `--theme both`). Không bao giờ ghi đè: đích có sẵn thì mã `3`.
+Lệnh `build` chọn thư mục đầu ra theo thứ tự `--out-dir`, `AGS_DIAGRAM_OUT`, rồi `diagrams/` trong trạm đã phân giải. Trạm mặc định của OpcOS là `_STUDIOS/agent-graph-studio` dưới gốc workspaces. Tên HTML là `<loại>-<slug-tiêu-đề>.html` (đổi bằng `--name`); SVG và PNG nằm cạnh HTML, cùng tên gốc (`-light`/`-dark` khi `--theme both`). Không bao giờ ghi đè: đích có sẵn thì mã `3`.
 
 ## Trường cấm trong đặc tả
 

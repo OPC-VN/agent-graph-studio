@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { usePrivateTmp } = require('./private-tmp.cjs');
+const { standaloneEnv } = require('../standalone-env.cjs');
 
 const PRIVATE_TMP = usePrivateTmp('png');
 test.after(() => PRIVATE_TMP.cleanup());
@@ -298,7 +299,7 @@ test('png_and_svg_are_cropped_to_content', NEEDS_BROWSER, async () => {
 
 test('run_png_kills_orphan_browser_by_reported_pid', async () => {
   // png.mjs có thể thoát (close() ném) mà trình duyệt còn sống: lớp bọc diệt theo browser_pid đã báo.
-  const orphan = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+  const orphan = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', env: standaloneEnv() });
   const original = engineModule.runEngine;
   engineModule.runEngine = async () => ({ code: 1, stdout: `${JSON.stringify({ browser_pid: orphan.pid })}
 `, stderr: 'Chrome did not exit', blocked: 0 });
@@ -338,7 +339,7 @@ test('findBrowser_probes_fixed_paths_only_and_loads_no_vendor_code', ON_WINDOWS,
 
 test('run_png_kill_is_limited_to_the_browser_image_name', ON_WINDOWS, async () => {
   // pid báo về không còn là đúng exe trình duyệt (pid tái dùng): /FI IMAGENAME làm taskkill không động tới nó.
-  const stranger = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+  const stranger = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', env: standaloneEnv() });
   const original = engineModule.runEngine;
   engineModule.runEngine = async () => ({ code: 0, stdout: `${JSON.stringify({ browser_pid: stranger.pid })}\n`, stderr: '', blocked: 0 });
   try {
