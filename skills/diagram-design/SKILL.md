@@ -59,6 +59,31 @@ Khi `route` trả `id: "out-of-scope"` (kèm `type: null`) thì yêu cầu nằm
 
 **Ngoài phạm vi:** bản đồ tương tác lớn (sprint sau), mind map, bảng trắng, explainer/video, logo hãng, quét repo (dùng `ags-technical`, `ags-business`), chạy Mermaid (chỉ viết lại thành đặc tả), xuất PDF (dùng SVG/PNG), chia sẻ hay gửi sơ đồ ra ngoài máy.
 
+## Quy trình có làn người và cổng
+
+**Khi nào chọn.** Khi quy trình có nhiều vai (làn), có làn người, cổng duyệt và vòng sửa với ba kết quả Đạt / Không đạt / Hết vòng. Chép `examples/workflow-swimlane-gates.json` (loại `workflow`) rồi sửa nội dung.
+
+**Cấu trúc mẫu cần giữ.**
+
+- Đặt `emphasis: true` cho làn người và các nút do người thực hiện. Nút người có viền đậm.
+- Đặt `variant: "exception"` cho làn cổng. Dùng `phases` để gom cột thành giai đoạn theo `fromCol` và `toCol`. Nội dung `explanation` hiện khi rê chuột.
+- Với `role` của cạnh, dùng `main` cho luồng chính, `branch` cho nhánh, `return` để quay lại sửa, `error` cho Không đạt / Hết vòng và `async` để gửi không chờ.
+- Với `variant` của cạnh, dùng `dashed` cho việc không chặn và `security` cho đường lên người ký.
+
+**Giới hạn đã đo bằng Archify (07/12/2026).**
+
+- `col` nhận 0–5 (tối đa 6 cột). `col: 6` trả mã `2` với `schema/maximum`.
+- Giữ nhãn nút khoảng 26 ký tự trở xuống. Nhãn 40 ký tự (~272 px) vượt ô 200 px và gây lỗi `layout/constraint`. Đưa chi tiết vào `sublabel`.
+- `explanation` tối đa 1 200 ký tự. Dài hơn trả mã `2` với `schema/maxLength`. `cards` chỉ hiện trong HTML, không vào PNG/SVG.
+
+**Trang nhiều tab (3 lệnh).** Chạy `build` cho từng đặc tả, rồi `export --format both` cho từng HTML. Chạy `bundle` để gộp các HTML cùng thư mục thành `index.html` nhiều tab.
+```
+node ../../scripts/diagram.cjs bundle --manifest <bundle.json> [--out-dir <thư mục chứa các HTML>] [--name index] [--json]
+```
+
+Xem `examples/bundle-example.json`. Manifest khai tiêu đề, phụ đề, các tab và chú thích chân trang. Tab sơ đồ trỏ tới tên tệp `.html` cùng thư mục. Ghi chú là mảng đoạn kiểu `text` / `bold` / `human` / `code`, không nhận HTML thô. Có thể thêm bảng so sánh với nút «chỉ hiện dòng khác».
+`bundle` không tự chạy `build` hay `export`. Đích đã có trả mã `3` và giữ nguyên tệp. Đường sai hoặc manifest sai trả mã `2`.
+
 ## Loại thành phần kiến trúc
 
 Mỗi thành phần của `architecture` có `id`, `type`, `label` (bắt buộc); `type` chỉ nhận bảy giá trị (enum `componentType` trong `../../vendor/archify/archify/schemas/common.schema.json`):
