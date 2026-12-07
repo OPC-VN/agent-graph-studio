@@ -6,9 +6,10 @@ const path = require('node:path');
 const { PathError, resolveOut } = require('./lib/paths.cjs');
 const { makeReceipt, outputEntry } = require('./lib/receipt.cjs');
 const { Fail, fail, copyExclusive } = require('./lib/engine-steps.cjs');
-const { checkHtml } = require('./lib/policy.cjs');
+const policy = require('./lib/policy.cjs');
 
 const FRAME_SRC = "'self'";
+const IFRAME_SANDBOX = 'allow-scripts';
 const DEFAULT_THEME = { accent: '#2563eb', human: '#c2185b', agent: '#17806d' };
 const TONES = ['human', 'agent', 'none'];
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -62,7 +63,7 @@ function validateManifest(data, outDir, outputName) {
     }
     return true;
   };
-  const string = (value, field, min = 0, max = Infinity) => {
+  const string = (value, field, min, max) => {
     if (typeof value !== 'string') add(field, 'Phải là chuỗi.');
     else if (value.length < min || value.length > max) add(field, `Độ dài phải từ ${min} đến ${max} ký tự.`);
   };
@@ -79,13 +80,13 @@ function validateManifest(data, outDir, outputName) {
     choice(part.type, `${at}.type`, ['text', 'bold', 'human', 'code']);
     string(part.text, `${at}.text`, 0, 2000);
   });
-  const toneLabel = (item, field, label) => {
+  const toneLabel = (item, field, label, max) => {
     if (!object(item, field, [label, 'tone'])) return;
-    string(item[label], `${field}.${label}`);
+    string(item[label], `${field}.${label}`, 0, max);
     choice(item.tone, `${field}.tone`, TONES);
   };
   const table = (tab, field) => {
-    list(tab.columns, `${field}.columns`, 2, 8, string);
+    list(tab.columns, `${field}.columns`, 2, 8, (column, at) => string(column, at, 0, 200));
     list(tab.rows, `${field}.rows`, 1, 200, (row, at) => {
       if (!object(row, at, ['diff', 'cells'])) return;
       if (row.diff !== undefined && typeof row.diff !== 'boolean') add(`${at}.diff`, 'Phải là true hoặc false.');
@@ -93,15 +94,17 @@ function validateManifest(data, outDir, outputName) {
         add(`${at}.cells`, 'Phải là mảng có số ô bằng số cột.');
       } else {
         row.cells.forEach((cell, index) => {
-          if (typeof cell !== 'string') toneLabel(cell, `${at}.cells[${index}]`, 'text');
+          const cellPath = `${at}.cells[${index}]`;
+          if (typeof cell === 'string') string(cell, cellPath, 0, 2000);
+          else toneLabel(cell, cellPath, 'text', 2000);
         });
       }
     });
     if (tab.legend !== undefined) {
-      list(tab.legend, `${field}.legend`, 0, Infinity, (item, at) => toneLabel(item, at, 'label'));
+      list(tab.legend, `${field}.legend`, 0, 12, (item, at) => toneLabel(item, at, 'label', 200));
     }
     if (tab.filter !== undefined && object(tab.filter, `${field}.filter`, ['label'])) {
-      string(tab.filter.label, `${field}.filter.label`);
+      string(tab.filter.label, `${field}.filter.label`, 0, 200);
     }
   };
 
@@ -210,7 +213,7 @@ function renderPage(data) {
   const panels = data.tabs.map((tab, index) => {
     const note = tab.note?.length ? `<div class="note">${renderFragments(tab.note)}</div>` : '';
     const content = tab.kind === 'diagram'
-      ? `<iframe src="${escapeHtml(tab.src)}" title="${escapeHtml(tab.label)}" loading="lazy"></iframe>`
+      ? `<iframe src="${escapeHtml(tab.src)}" title="${escapeHtml(tab.label)}" loading="lazy" sandbox="${IFRAME_SANDBOX}"></iframe>`
       : renderTable(tab);
     return `<section class="panel" id="p-${tab.id}" role="tabpanel" aria-labelledby="tab-${tab.id}"${index === 0 ? '' : ' hidden'}>${note}${content}</section>`;
   }).join('\n');
@@ -278,7 +281,7 @@ function bundle({ manifest, outDir, name = 'index' }) {
     validateManifest(data, targetDir, outputName);
     const dest = resolveOut(targetDir, name, 'html');
     const html = renderPage(data);
-    const problems = checkHtml(html, { extraScriptHashes: [SCRIPT_HASH] });
+    const problems = policy.checkHtml(html, { extraScriptHashes: [SCRIPT_HASH] });
     if (problems.length) throw new Fail(6, problems.map((issue) => ({ ...issue, path: '' })));
 
     workdir = fs.mkdtempSync(path.join(os.tmpdir(), 'diagram-design-bundle-'));

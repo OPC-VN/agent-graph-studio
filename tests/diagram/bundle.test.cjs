@@ -8,7 +8,8 @@ const { spawnSync } = require('node:child_process');
 const { usePrivateTmp } = require('./private-tmp.cjs');
 const { standaloneEnv } = require('../standalone-env.cjs');
 const { build } = require('../../scripts/diagram/build.cjs');
-const { checkHtml, executableInlineScripts } = require('../../scripts/diagram/lib/policy.cjs');
+const policy = require('../../scripts/diagram/lib/policy.cjs');
+const { checkHtml, executableInlineScripts } = policy;
 
 const tmp = usePrivateTmp('bundle');
 test.after(() => tmp.cleanup());
@@ -19,6 +20,7 @@ const cli = (...args) => spawnSync(process.execPath, [cliPath, 'bundle', ...args
 });
 const bundle = (opts) => require('../../scripts/diagram/bundle.cjs').bundle(opts);
 const sha256 = (value, encoding = 'hex') => crypto.createHash('sha256').update(value).digest(encoding);
+const bundleWorkdirs = () => fs.readdirSync(tmp.dir).filter((name) => name.startsWith('diagram-design-bundle-'));
 
 function fixture() {
   const dir = fs.mkdtempSync(path.join(tmp.dir, 'case-'));
@@ -84,7 +86,9 @@ test('bundles two diagrams and a comparison table into one checked HTML page', a
   assert.equal([...html.matchAll(/<button\b[^>]*\brole="tab"/g)].length, 3);
   assert.equal([...html.matchAll(/<section\b[^>]*\brole="tabpanel"/g)].length, 3);
   assert.match(html, /aria-selected="true"[^>]*aria-controls="p-standard"/);
-  assert.deepEqual([...html.matchAll(/<iframe\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]), ['a.html', 'b.html']);
+  const frames = [...html.matchAll(/<iframe\b[^>]*>/g)].map(([tag]) => tag);
+  assert.deepEqual(frames.map((tag) => /\ssrc="([^"]+)"/.exec(tag)?.[1]), ['a.html', 'b.html']);
+  assert.deepEqual(frames.map((tag) => /\ssandbox="([^"]*)"/.exec(tag)?.[1]), ['allow-scripts', 'allow-scripts']);
   const tbody = /<tbody>([\s\S]*?)<\/tbody>/.exec(html)[1];
   assert.equal([...tbody.matchAll(/<tr\b/g)].length, 3);
   assert.equal([...tbody.matchAll(/data-diff="1"/g)].length, 1);
@@ -139,6 +143,41 @@ test('preserves a pre-existing output and reports invalid output names', async (
   assert.equal(invalid.errors[0].code, 'E_NAME_INVALID');
 });
 
+test('returns exit 6 and leaves no output when checkHtml rejects the page', async (t) => {
+  const { dir, manifest } = fixture();
+  const rejection = { code: 'E_REMOTE_REF', message: 'Generated page rejected by policy' };
+  const check = t.mock.method(policy, 'checkHtml', () => [rejection]);
+  const receipt = await bundle({ manifest });
+  assert.equal(check.mock.callCount(), 1);
+  assert.equal(receipt.exitCode, 6);
+  assert.deepEqual(receipt.errors, [{ ...rejection, path: '' }]);
+  assert.deepEqual(receipt.outputs, []);
+  assert.equal(fs.existsSync(path.join(dir, 'index.html')), false);
+  assert.deepEqual(bundleWorkdirs(), []);
+});
+
+test('cleans temporary bundle directories after success and a collision during copy', async (t) => {
+  const { dir, manifest } = fixture();
+  const success = await bundle({ manifest });
+  assert.equal(success.exitCode, 0, JSON.stringify(success.errors));
+  assert.deepEqual(bundleWorkdirs(), []);
+
+  const dest = path.join(dir, 'contended.html');
+  const copyFileSync = fs.copyFileSync;
+  const copy = t.mock.method(fs, 'copyFileSync', (source, target, mode) => {
+    assert.equal(target, dest);
+    assert.deepEqual(bundleWorkdirs(), [path.basename(path.dirname(source))]);
+    fs.writeFileSync(target, 'Concurrent output', { flag: 'wx' });
+    return copyFileSync(source, target, mode);
+  });
+  const failure = await bundle({ manifest, name: 'contended' });
+  assert.equal(copy.mock.callCount(), 1);
+  assert.equal(failure.exitCode, 3, JSON.stringify(failure.errors));
+  assert.equal(failure.errors[0].code, 'E_EXISTS');
+  assert.equal(fs.readFileSync(dest, 'utf8'), 'Concurrent output');
+  assert.deepEqual(bundleWorkdirs(), []);
+});
+
 test('reports invalid manifest fields by path', async (t) => {
   const cases = [
     ['parent traversal', 'tabs[0].src', (d) => { d.tabs[0].src = '../a.html'; }],
@@ -160,6 +199,12 @@ test('reports invalid manifest fields by path', async (t) => {
     ['unknown cell key', 'tabs[2].rows[0].cells[1].extra', (d) => { d.tabs[2].rows[0].cells[1].extra = true; }],
     ['schema version', 'schema_version', (d) => { d.schema_version = 2; }],
     ['cell count', 'tabs[2].rows[0].cells', (d) => { d.tabs[2].rows[0].cells.pop(); }],
+    ['long legend label', 'tabs[2].legend[0].label', (d) => { d.tabs[2].legend[0].label = 'x'.repeat(201); }],
+    ['too many legend items', 'tabs[2].legend', (d) => { d.tabs[2].legend = Array(13).fill({ tone: 'human', label: 'Người' }); }],
+    ['long column', 'tabs[2].columns[0]', (d) => { d.tabs[2].columns[0] = 'x'.repeat(201); }],
+    ['long string cell', 'tabs[2].rows[0].cells[0]', (d) => { d.tabs[2].rows[0].cells[0] = 'x'.repeat(2001); }],
+    ['long styled cell text', 'tabs[2].rows[0].cells[1].text', (d) => { d.tabs[2].rows[0].cells[1].text = 'x'.repeat(2001); }],
+    ['long filter label', 'tabs[2].filter.label', (d) => { d.tabs[2].filter.label = 'x'.repeat(201); }],
   ];
   for (const [label, field, change] of cases) {
     await t.test(label, async () => {
@@ -169,6 +214,21 @@ test('reports invalid manifest fields by path', async (t) => {
       assertManifestError(await bundle({ manifest }), field);
     });
   }
+});
+
+test('accepts table text and legend items at their limits', async () => {
+  const { data, manifest, save } = fixture();
+  const table = data.tabs[2];
+  const label = 'x'.repeat(200);
+  const text = 'x'.repeat(2000);
+  table.legend = Array(12).fill({ tone: 'human', label });
+  table.columns[0] = label;
+  table.filter.label = label;
+  table.rows[0].cells[0] = text;
+  table.rows[0].cells[1].text = text;
+  save();
+  const receipt = await bundle({ manifest });
+  assert.equal(receipt.exitCode, 0, JSON.stringify(receipt.errors));
 });
 
 test('reports multiple independent manifest errors in one receipt', async () => {
