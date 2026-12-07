@@ -10,6 +10,7 @@ const { standaloneEnv } = require('../standalone-env.cjs');
 
 const root = path.resolve(__dirname, '..', '..');
 const skillDir = path.join(root, 'skills', 'diagram-design');
+const swimlaneSpecPath = path.join(skillDir, 'examples', 'workflow-swimlane-gates.json');
 const { route, normalize, ROUTE_TABLE } = require('../../scripts/diagram/route.cjs');
 const { build } = require('../../scripts/diagram/build.cjs');
 const { checkSpec } = require('../../scripts/diagram/lib/policy.cjs');
@@ -178,10 +179,14 @@ test('cli_route_usage_errors_exit_64', () => {
 test('skill_examples_cover_ten_types_and_pass_policy', () => {
   const dir = path.join(skillDir, 'examples');
   const files = fs.readdirSync(dir).sort();
-  assert.deepEqual(files, [...SUPPORTED_TYPES.map((t) => `${t}.json`), 'architecture-large.json'].sort());
+  assert.deepEqual(files, [
+    ...SUPPORTED_TYPES.map((t) => `${t}.json`),
+    'architecture-large.json',
+    'workflow-swimlane-gates.json',
+  ].sort());
   for (const f of files) {
     const spec = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
-    assert.equal(spec.diagram_type, f.replace(/\.json$/, '').replace(/-large$/, ''), f);
+    assert.equal(spec.diagram_type, f.replace(/\.json$/, '').replace(/-(large|swimlane-gates)$/, ''), f);
     assert.deepEqual(checkSpec(spec), [], f);
   }
 });
@@ -201,6 +206,58 @@ test('skill_examples_build', async () => {
     assert.equal(big.exitCode, 0, JSON.stringify(big.errors));
     assert.equal(big.layout, 'elk');
     assert.deepEqual(big.warnings, []);
+
+    const swimlane = await build({ spec: swimlaneSpecPath, outDir: out });
+    assert.equal(swimlane.exitCode, 0, JSON.stringify(swimlane.errors));
+    assert.equal(swimlane.type, 'workflow');
+    assert.equal(swimlane.outputs.length, 1);
+
+    const { lanes, phases, nodes, edges } = JSON.parse(fs.readFileSync(swimlaneSpecPath, 'utf8'));
+    assert.equal(lanes.length, 6);
+    assert.ok(lanes.some((lane) => lane.emphasis === true));
+    assert.ok(phases.length >= 3);
+    assert.ok(nodes.some((node) => node.emphasis === true));
+    assert.ok(nodes.some((node) => typeof node.explanation === 'string' && node.explanation.length > 0));
+    const roles = new Set(edges.map((edge) => edge.role));
+    for (const role of ['main', 'branch', 'return', 'error', 'async']) {
+      assert.ok(roles.has(role), `missing edge role: ${role}`);
+    }
+    const variants = new Set(edges.map((edge) => edge.variant));
+    for (const variant of ['dashed', 'security']) {
+      assert.ok(variants.has(variant), `missing edge variant: ${variant}`);
+    }
+    for (const node of nodes) {
+      assert.ok(Number.isInteger(node.col) && node.col >= 0 && node.col <= 5, `${node.id}: column outside 0..5`);
+      assert.ok(node.label.length <= 26, `${node.id}: label exceeds 26 characters`);
+    }
+  } finally { fs.rmSync(out, { recursive: true, force: true }); }
+});
+
+test('swimlane_layout_limits_are_enforced', async () => {
+  const spec = JSON.parse(fs.readFileSync(swimlaneSpecPath, 'utf8'));
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'swimlane-limits-'));
+  try {
+    const buildWithInvalidNode = (name, patch) => {
+      const invalid = { ...spec, nodes: [{ ...spec.nodes[0], ...patch }, ...spec.nodes.slice(1)] };
+      const file = path.join(out, `${name}.json`);
+      fs.writeFileSync(file, JSON.stringify(invalid), 'utf8');
+      return build({ spec: file, outDir: out, name });
+    };
+
+    const column = await buildWithInvalidNode('column-limit', { col: 6 });
+    assert.equal(column.exitCode, 2, JSON.stringify(column.errors));
+    assert.ok(column.errors.some((error) => error.code === 'schema/maximum' && error.path === 'nodes[0].col'),
+      JSON.stringify(column.errors));
+
+    const label = await buildWithInvalidNode('label-limit', { label: 'x'.repeat(40) });
+    assert.equal(label.ok, false);
+    assert.notEqual(label.exitCode, 0);
+    assert.ok(label.errors.some((error) => error.code === 'layout/constraint'), JSON.stringify(label.errors));
+
+    const explanation = await buildWithInvalidNode('explanation-limit', { explanation: 'x'.repeat(1201) });
+    assert.equal(explanation.exitCode, 2, JSON.stringify(explanation.errors));
+    assert.ok(explanation.errors.some((error) => error.code === 'schema/maxLength' && error.path === 'nodes[0].explanation'),
+      JSON.stringify(explanation.errors));
   } finally { fs.rmSync(out, { recursive: true, force: true }); }
 });
 

@@ -1,0 +1,147 @@
+{
+ "schema_version": 2,
+ "diagram_type": "workflow",
+ "meta": {
+  "title": "Change delivery process with approval gates",
+  "subtitle": "Six role lanes, two gates · bold-bordered boxes = human actions · hover a box for details",
+  "output": "workflow.html",
+  "animation": "trace",
+  "feedback_links": false,
+  "visual_preset": "signal-flow"
+ },
+ "lanes": [
+  { "id": "human", "label": "Requester (human)", "emphasis": true },
+  { "id": "coord", "label": "Coordinator · analyst" },
+  { "id": "research", "label": "Research" },
+  { "id": "build", "label": "Build" },
+  { "id": "review", "label": "Review" },
+  { "id": "gate", "label": "Approver", "variant": "exception" }
+ ],
+ "phases": [
+  { "id": "ph-define", "label": "Define (steps 1-3)", "fromCol": 0, "toCol": 3, "variant": "default" },
+  { "id": "ph-run", "label": "Build ⇄ Review (steps 4-5)", "fromCol": 4, "toCol": 4, "variant": "emphasis" },
+  { "id": "ph-close", "label": "Close (steps 6-7)", "fromCol": 5, "toCol": 5, "variant": "default" }
+ ],
+ "nodes": [
+  {
+   "id": "c-intake", "lane": "coord", "col": 0, "type": "backend",
+   "label": "1 · Intake", "sublabel": "one summary message · log ID", "icon": "start",
+   "explanation": "One summary message: goal, open questions with a proposed answer, size of each item. Record the request in the log. Do not wait for replies."
+  },
+  {
+   "id": "c-find", "lane": "coord", "col": 1, "type": "backend",
+   "label": "2a · Prior research?", "sublabel": "in the plan folder", "icon": "decision",
+   "explanation": "Required before the spec. If research notes exist, reuse them and only fill the gaps; otherwise start new research.",
+   "tag": "NEW"
+  },
+  {
+   "id": "x-research", "lane": "research", "col": 1, "type": "backend",
+   "label": "2b · Research + discuss", "sublabel": "1 round, at most 2", "icon": "active",
+   "explanation": "Find and cite sources; analyst and architect discuss one round by default, a second round only on a blocking disagreement. Write a research note marking observed / inferred / unknown."
+  },
+  {
+   "id": "c-specplan", "lane": "coord", "col": 2, "type": "backend",
+   "label": "3 · Spec → Plan", "sublabel": "from research · traceability", "icon": "active",
+   "explanation": "Spec built on the research: user stories, requirements, measurable success criteria. Plan: tasks with files, test commands, a requirement-task-criterion trace table."
+  },
+  {
+   "id": "r-planrev", "lane": "review", "col": 2, "type": "backend",
+   "label": "Review spec/plan", "sublabel": "cross-check research ↔ spec ↔ plan", "icon": "decision",
+   "explanation": "Every research conclusion reaches the spec; stories, requirements, tasks and criteria trace both ways; conflicts with rules or scope are flagged. The reviewer is a fresh session."
+  },
+  {
+   "id": "b-exec", "lane": "build", "col": 4, "type": "backend",
+   "label": "4 · Execute tasks", "sublabel": "isolated branch · tests first", "icon": "active",
+   "explanation": "The builder does not commit; each task records the failing test command, its output and the test file hash before the fix."
+  },
+  {
+   "id": "r-verify", "lane": "review", "col": 4, "type": "backend",
+   "label": "5 · Verify", "sublabel": "technical + business", "icon": "decision",
+   "explanation": "Any blocking finding, or a requirement without passing evidence, sends the work back to execution."
+  },
+  {
+   "id": "c-report", "lane": "review", "col": 5, "type": "backend",
+   "label": "6 · Report", "sublabel": "evidence · findings · follow-ups", "icon": "active"
+  },
+  {
+   "id": "b-merge", "lane": "build", "col": 5, "type": "cloud",
+   "label": "Merge · push · clean", "sublabel": "as granted", "icon": "success"
+  },
+  {
+   "id": "c-lessons", "lane": "coord", "col": 5, "type": "backend",
+   "label": "7 · Lessons", "sublabel": "propose rule updates", "icon": "success"
+  },
+  {
+   "id": "g-exhaust", "lane": "gate", "col": 4, "type": "security",
+   "label": "3 fix rounds used", "sublabel": "decide continue / stop", "icon": "waiting"
+  },
+  {
+   "id": "h-start", "lane": "human", "col": 0, "type": "frontend",
+   "label": "Hand over the request", "sublabel": "choose mode", "icon": "person",
+   "explanation": "Only the human can start the process and pick the approval mode.",
+   "emphasis": true
+  },
+  {
+   "id": "h-answer", "lane": "human", "col": 1, "type": "frontend",
+   "label": "Edit summary (optional)", "sublabel": "does not block work", "icon": "person",
+   "emphasis": true
+  },
+  {
+   "id": "h-rules", "lane": "human", "col": 2, "type": "security",
+   "label": "Approve rule changes", "sublabel": "before touching rule files", "icon": "person",
+   "explanation": "Changing a rule file needs a plain-language summary and the human's explicit approval in chat.",
+   "emphasis": true
+  },
+  {
+   "id": "h-gate1", "lane": "human", "col": 3, "type": "security",
+   "label": "Sign gate 1 directly", "sublabel": "when protected files change", "icon": "decision",
+   "explanation": "Delegated signing is refused when the plan touches protected files.",
+   "emphasis": true
+  },
+  {
+   "id": "h-defer", "lane": "human", "col": 4, "type": "security",
+   "label": "Items for the human", "sublabel": "collected in the final report", "icon": "stop",
+   "explanation": "Agents do not stop to ask: steps touching secrets, auth, licences or irreversible deletes are deferred, other work continues, and everything lands in the final report.",
+   "emphasis": true
+  },
+  {
+   "id": "h-gate2", "lane": "human", "col": 5, "type": "security",
+   "label": "Sign gate 2", "sublabel": "conditional pass · protected", "icon": "decision",
+   "explanation": "A conditional pass never merges automatically; protected-file changes need the human signature.",
+   "emphasis": true
+  },
+  {
+   "id": "g-gate1", "lane": "gate", "col": 3, "type": "security",
+   "label": "Gate 1", "sublabel": "fresh session · not the maker", "icon": "decision"
+  },
+  {
+   "id": "g-gate2", "lane": "gate", "col": 5, "type": "security",
+   "label": "Gate 2", "sublabel": "pass / conditional / fail", "icon": "decision"
+  }
+ ],
+ "edges": [
+  { "from": "c-intake", "to": "c-find", "role": "main" },
+  { "from": "c-find", "to": "c-specplan", "role": "main", "label": "yes → reuse + fill" },
+  { "from": "c-find", "to": "x-research", "role": "branch", "label": "none" },
+  { "from": "x-research", "to": "c-specplan", "role": "main", "label": "research note" },
+  { "from": "c-specplan", "to": "r-planrev", "role": "main" },
+  { "from": "r-planrev", "to": "c-specplan", "role": "return", "label": "must fix" },
+  { "from": "b-exec", "to": "r-verify", "role": "main" },
+  { "from": "r-verify", "to": "b-exec", "role": "error", "label": "Fail (≤ 3 rounds)" },
+  { "from": "r-verify", "to": "g-exhaust", "role": "error", "label": "out of rounds" },
+  { "from": "r-verify", "to": "c-report", "role": "main", "label": "Pass" },
+  { "from": "b-merge", "to": "c-lessons", "role": "main" },
+  { "from": "h-start", "to": "c-intake", "role": "main", "label": "hand over" },
+  { "from": "c-intake", "to": "h-answer", "role": "async", "label": "summary", "variant": "dashed" },
+  { "from": "c-specplan", "to": "h-rules", "role": "branch", "label": "if rules change", "variant": "dashed" },
+  { "from": "r-planrev", "to": "g-gate1", "role": "main", "label": "reviewed" },
+  { "from": "g-gate1", "to": "h-gate1", "role": "branch", "label": "protected files", "variant": "security" },
+  { "from": "g-gate1", "to": "b-exec", "role": "main", "label": "Pass" },
+  { "from": "h-gate1", "to": "b-exec", "role": "branch", "label": "Pass" },
+  { "from": "b-exec", "to": "h-defer", "role": "async", "label": "defer blocked step", "variant": "dashed" },
+  { "from": "c-report", "to": "g-gate2", "role": "main" },
+  { "from": "g-gate2", "to": "h-gate2", "role": "branch", "label": "conditional / protected", "variant": "security" },
+  { "from": "g-gate2", "to": "b-merge", "role": "main", "label": "Pass" },
+  { "from": "h-gate2", "to": "b-merge", "role": "branch", "label": "approve" }
+ ]
+}
