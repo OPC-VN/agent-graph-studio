@@ -1,11 +1,11 @@
 {
   "name": "agent-graph-studio",
   "version": "0.3.0",
-  "description": "Internal fixed-scope technical and workflow views for OpcOS",
+  "description": "Claude Code and Codex plugin: draw architecture, flowchart, sequence, ERD and swimlane process diagrams as offline HTML, SVG and PNG, with multi-tab HTML bundles; plus fixed-scope OpcOS technical and business views.",
   "skills": "./skills/",
   "interface": {
     "displayName": "Agent Graph Studio",
-    "shortDescription": "Reviewed local source views",
+    "shortDescription": "Offline diagrams: HTML, SVG, PNG",
     "category": "Productivity",
     "capabilities": [
       "Interactive",
