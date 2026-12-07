@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Skill `diagram-design` thêm mẫu `workflow-swimlane-gates` với 6 làn, có làn người và cổng duyệt. Mục «Quy trình có làn người và cổng» trong `SKILL.md` ghi các giới hạn đã đo (`col` từ 0 đến 5, nhãn nút khoảng 26 ký tự trở xuống, `explanation` tối đa 1 200 ký tự). Lệnh `scripts/diagram.cjs bundle` sinh trang HTML nhiều tab từ manifest, hỗ trợ ghi chú có kiểu, dùng chính sách bảo mật nội dung (CSP) cho phép script theo mã băm và không ghi đè tệp đã có. Hàm `checkHtml` nhận tùy chọn `extraScriptHashes`.
+
 ## 0.2.1 — 2026-12-01
 
 - Mô tả skill `diagram-design`: dùng cả khi người dùng không nêu định dạng đầu ra (sơ đồ cho tài liệu, slide, review, chat); chỉ nhường khi người dùng xin mã Mermaid.

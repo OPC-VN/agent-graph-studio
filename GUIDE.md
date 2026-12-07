@@ -21,6 +21,8 @@ Run a profile only with authorization to process the 11 selected blobs. Stdout i
 
 Run from `skills/diagram-design/`: `node ../../scripts/diagram.cjs route "<situation>" --json` suggests the diagram type and layout; `build --spec <file.json>` writes the HTML page; `export --spec <file.json> --html <file.html> --format both` writes SVG and PNG. Specs start from `skills/diagram-design/examples/<type>.json`. For `build`, output goes to `--out-dir`, then `AGS_DIAGRAM_OUT`, then the `diagrams/` subdirectory of the resolved station. The default station in OpcOS is `_STUDIOS/agent-graph-studio` under the workspaces root. `export` writes beside the input HTML. PNG needs Edge or Chrome (set `AGS_BROWSER` if it is not found; exit code 4 otherwise). It runs offline under a network and process guard and never overwrites existing files.
 
+Use `examples/workflow-swimlane-gates.json` for workflows with multiple role lanes, including a human lane and approval gates. The `bundle --manifest <bundle.json> [--out-dir <dir>] [--name index]` command combines previously built HTML pages in the same directory into a tabbed page, named `index.html` by default, with diagrams embedded in iframes and an optional filter on the comparison table tab. The command does not run `build` or `export` and returns exit code `3` if the output file already exists, leaving it intact, or `2` if the manifest or path is invalid (see `examples/bundle-example.json`).
+
 ## Directories created during installation
 
 The package does not provision its runtime. The host may create cache and configuration during installation; the pre-existing runtime and data are outside the package under the OpcOS workspace. Dynamic access control, refresh, provider integration and host UAT remain separate work.
