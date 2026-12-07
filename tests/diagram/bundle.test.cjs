@@ -7,6 +7,7 @@ const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { usePrivateTmp } = require('./private-tmp.cjs');
 const { standaloneEnv } = require('../standalone-env.cjs');
+const { build } = require('../../scripts/diagram/build.cjs');
 const { checkHtml, executableInlineScripts } = require('../../scripts/diagram/lib/policy.cjs');
 
 const tmp = usePrivateTmp('bundle');
@@ -97,6 +98,31 @@ test('bundles two diagrams and a comparison table into one checked HTML page', a
   assert.equal(repeated.exitCode, 3);
   assert.equal(repeated.errors[0].code, 'E_EXISTS');
   assert.equal(sha256(fs.readFileSync(out.path)), out.sha256);
+});
+
+test('bundle_example_manifest_reproduces_page', async () => {
+  const examples = path.resolve(__dirname, '../../skills/diagram-design/examples');
+  const outDir = fs.mkdtempSync(path.join(tmp.dir, 'example-'));
+  const diagram = await build({ spec: path.join(examples, 'workflow-swimlane-gates.json'), outDir });
+  assert.equal(diagram.exitCode, 0, JSON.stringify(diagram.errors));
+
+  const manifest = path.join(outDir, 'bundle-example.json');
+  fs.copyFileSync(path.join(examples, 'bundle-example.json'), manifest);
+  const { tabs } = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+  const { rows } = tabs.find((tab) => tab.id === 'compare');
+  const receipt = await bundle({ manifest });
+  assert.equal(receipt.exitCode, 0, JSON.stringify(receipt.errors));
+  assert.equal(receipt.ok, true);
+
+  const html = fs.readFileSync(receipt.outputs[0].path, 'utf8');
+  assert.equal([...html.matchAll(/<button\b[^>]*\brole="tab"/g)].length, 3);
+  const sources = [...html.matchAll(/<iframe\b[^>]*\bsrc="([^"]+)"/g)].map((match) => match[1]);
+  const source = path.basename(diagram.outputs[0].path);
+  assert.deepEqual(sources, [source, source]);
+  const tbody = /<tbody>([\s\S]*?)<\/tbody>/.exec(html);
+  assert.ok(tbody, 'comparison table body');
+  assert.equal([...tbody[1].matchAll(/<tr\b/g)].length, rows.length);
+  assert.equal([...tbody[1].matchAll(/data-diff="1"/g)].length, rows.filter((row) => row.diff === true).length);
 });
 
 test('preserves a pre-existing output and reports invalid output names', async () => {

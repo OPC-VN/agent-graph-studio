@@ -182,9 +182,11 @@ test('skill_examples_cover_ten_types_and_pass_policy', () => {
   assert.deepEqual(files, [
     ...SUPPORTED_TYPES.map((t) => `${t}.json`),
     'architecture-large.json',
+    'bundle-example.json',
     'workflow-swimlane-gates.json',
   ].sort());
   for (const f of files) {
+    if (/^bundle-.*\.json$/.test(f)) continue;
     const spec = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
     assert.equal(spec.diagram_type, f.replace(/\.json$/, '').replace(/-(large|swimlane-gates)$/, ''), f);
     assert.deepEqual(checkSpec(spec), [], f);

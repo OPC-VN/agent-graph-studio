@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "lang": "en",
+  "title": "Change delivery workflows",
+  "subtitle": "A standard process, an illustrative variant, and a comparison of approval responsibilities.",
+  "tabs": [
+    {
+      "id": "process",
+      "label": "Standard process",
+      "kind": "diagram",
+      "src": "workflow-change-delivery-process-with-approval-gates.html",
+      "note": [
+        { "type": "bold", "text": "Standard process. " },
+        { "type": "human", "text": "Human approvals" },
+        { "type": "text", "text": " have bold borders. Build this diagram from " },
+        { "type": "code", "text": "workflow-swimlane-gates.json" },
+        { "type": "text", "text": "." }
+      ]
+    },
+    {
+      "id": "variant",
+      "label": "Process variant",
+      "kind": "diagram",
+      "src": "workflow-change-delivery-process-with-approval-gates.html",
+      "note": [
+        { "type": "bold", "text": "Illustrative variant. " },
+        { "type": "text", "text": "This tab reuses the standard diagram. In a typical bundle, set " },
+        { "type": "code", "text": "src" },
+        { "type": "text", "text": " to a second diagram showing which " },
+        { "type": "human", "text": "human approvals" },
+        { "type": "text", "text": " move to an agent." }
+      ]
+    },
+    {
+      "id": "compare",
+      "label": "Compare approvals",
+      "kind": "table",
+      "note": [
+        { "type": "bold", "text": "Approval responsibilities. " },
+        { "type": "text", "text": "Use the filter to see where the illustrative variant changes " },
+        { "type": "human", "text": "who approves" },
+        { "type": "text", "text": ". The filter shows rows marked " },
+        { "type": "code", "text": "diff: true" },
+        { "type": "text", "text": "." }
+      ],
+      "columns": ["Step", "Standard process", "Illustrative variant"],
+      "legend": [
+        { "label": "Human action", "tone": "human" },
+        { "label": "Agent action", "tone": "agent" }
+      ],
+      "filter": { "label": "Show only differences" },
+      "rows": [
+        { "cells": ["Intake", "Record the request", "Record the request"] },
+        { "cells": ["Planning", "Draft the plan", "Draft the plan"] },
+        {
+          "diff": true,
+          "cells": ["Plan approval", { "text": "Human approves", "tone": "human" }, { "text": "Agent approves", "tone": "agent" }]
+        },
+        { "cells": ["Verification", "Check the results", "Check the results"] },
+        {
+          "diff": true,
+          "cells": ["Delivery approval", { "text": "Human signs off", "tone": "human" }, { "text": "Agent signs off", "tone": "agent" }]
+        },
+        { "cells": ["Closeout", "Publish the receipt", "Publish the receipt"] }
+      ]
+    }
+  ],
+  "footer": [
+    { "type": "text", "text": "Keep the bundled page and its diagram HTML files in the same folder for offline viewing." }
+  ]
+}
