@@ -160,8 +160,8 @@ const isRemote = (s) => REMOTE_RE.test(normUrl(s));
 const URL_FN_REMOTE_RE = /url\(\s*(["']?)\s*((?:https?|wss?|ftp):|\/\/)/i;
 const IMPORT_REMOTE_RE = /@import\s*(?:url\(\s*)?(["']?)\s*((?:https?|wss?|ftp):|\/\/)/i;
 
-// checkHtml(html) -> Array<{code, message}>; mảng rỗng = đạt.
-function checkHtml(html) {
+// checkHtml(html, options?) -> Array<{code, message}>; extraScriptHashes bổ sung mã băm SHA-256 base64, mặc định [].
+function checkHtml(html, options = {}) {
   const errors = [];
   const remote = (message) => errors.push({ code: 'E_REMOTE_REF', message });
   const text = String(html);
@@ -200,8 +200,14 @@ function checkHtml(html) {
     if (URL_FN_REMOTE_RE.test(css)) remote('url() trỏ ra ngoài trong <style>');
     if (IMPORT_REMOTE_RE.test(css)) remote('@import trỏ ra ngoài trong <style>');
   }
-  // Mã thực thi chỉ được là hai khối của template: băm khác danh sách ghim nghĩa là có script bị chèn.
+  // Mã thực thi phải khớp băm của template hoặc băm hợp lệ do bên gọi cung cấp.
   const pinned = new Set(TEMPLATE_SCRIPT_HASHES);
+  const extraScriptHashes = options?.extraScriptHashes ?? [];
+  if (Array.isArray(extraScriptHashes)) {
+    for (const hash of extraScriptHashes) {
+      if (typeof hash === 'string' && /^[A-Za-z0-9+/]{43}=$/.test(hash)) pinned.add(hash);
+    }
+  }
   executableInlineScripts(text).forEach((code, i) => {
     const h = sha256b64(code);
     if (!pinned.has(h)) errors.push({ code: 'E_INJECTED', message: `Khối script thực thi #${i + 1} (${Buffer.byteLength(code, 'utf8')} byte, sha256-${h}) không thuộc template.` });

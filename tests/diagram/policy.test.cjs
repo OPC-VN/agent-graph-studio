@@ -242,6 +242,19 @@ test('checkHtml flags remote references, missing or weak CSP, and exempts anchor
   assert.deepEqual(codes('<html><!-- <meta http-equiv="Content-Security-Policy" content="default-src \'none\'; connect-src \'none\'"> --><head></head></html>'), ['E_NO_CSP'], 'CSP trong chú thích không tính');
 });
 
+test('check_html_extra_script_hashes_are_opt_in', () => {
+  const script = 'const bundleReady = true;';
+  const html = injectCsp(`<html><head></head><body><script>${script}</script></body></html>`);
+  const hash = crypto.createHash('sha256').update(script, 'utf8').digest('base64');
+  const otherHash = crypto.createHash('sha256').update('const bundleReady = false;', 'utf8').digest('base64');
+  const codes = (options) => checkHtml(html, options).map((e) => e.code);
+  assert.deepEqual(codes(), ['E_INJECTED']);
+  assert.deepEqual(codes({ extraScriptHashes: [otherHash] }), ['E_INJECTED']);
+  assert.deepEqual(codes({ extraScriptHashes: ['not-a-hash', 42, null, { toString: () => hash }] }), ['E_INJECTED']);
+  assert.deepEqual(codes({ extraScriptHashes: [null, hash, 'not-a-hash'] }), []);
+  assert.deepEqual(codes(), ['E_INJECTED']);
+});
+
 test('template_script_hashes_are_pinned', async () => {
   // Mọi HTML dựng ra (10 loại, ca VI, 10 đặc tả tấn công) chỉ có đúng hai khối script thực thi của template.
   const pinned = new Set(TEMPLATE_SCRIPT_HASHES);

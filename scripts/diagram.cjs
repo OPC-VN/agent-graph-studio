@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 'use strict';
-// Phân lệnh diagram: route | build | export. Mã thoát theo hợp đồng bàn giao của PLAN
+// Phân lệnh diagram: route | build | export | bundle. Mã thoát theo hợp đồng bàn giao của PLAN
 // (0 đạt · 2 đặc tả sai · 3 đích đã có · 4 thiếu trình duyệt (PNG) · 5 engine lỗi · 6 vi phạm chính sách · 64 sai cú pháp).
 const { build } = require('./diagram/build.cjs');
 const { exportDiagram } = require('./diagram/export.cjs');
+const { bundle } = require('./diagram/bundle.cjs');
 const { route } = require('./diagram/route.cjs');
 const { defaultOutDir } = require('./diagram/lib/paths.cjs');
 const { makeReceipt } = require('./diagram/lib/receipt.cjs');
@@ -13,11 +14,13 @@ const USAGE = [
   '  node scripts/diagram.cjs route "<tình huống>" [--json]',
   '  node scripts/diagram.cjs build --spec <file.json> [--out-dir <dir>] [--name <slug>] [--layout auto|elk|archify] [--json]',
   '  node scripts/diagram.cjs export --spec <file.json> --html <file.html> [--format svg|png|both] [--theme light|dark|both] [--scale 1-4] [--layout auto|elk|archify] [--json]',
+  '  node scripts/diagram.cjs bundle --manifest <bundle.json> [--out-dir <dir>] [--name <slug>] [--json]',
 ].join('\n');
 
 const FLAGS = {
   build: { '--spec': 'spec', '--out-dir': 'outDir', '--name': 'name', '--layout': 'layout' },
   export: { '--spec': 'spec', '--html': 'html', '--format': 'format', '--theme': 'theme', '--scale': 'scale', '--layout': 'layout' },
+  bundle: { '--manifest': 'manifest', '--out-dir': 'outDir', '--name': 'name' },
 };
 
 class UsageError extends Error {}
@@ -33,7 +36,11 @@ function parseArgs(command, argv) {
     out[known[a]] = argv[i + 1];
     i += 1;
   }
-  if (!out.spec) throw new UsageError('Thiếu --spec');
+  if (command === 'bundle') {
+    if (!out.manifest) throw new UsageError('Thiếu --manifest');
+  } else if (!out.spec) {
+    throw new UsageError('Thiếu --spec');
+  }
   if (command === 'export' && !out.html) throw new UsageError('Thiếu --html');
   return out;
 }
@@ -85,7 +92,7 @@ async function main(argv) {
   const [command, ...rest] = argv;
   let receipt;
   if (command === 'route') return routeCommand(rest);
-  if (command !== 'build' && command !== 'export') {
+  if (!Object.prototype.hasOwnProperty.call(FLAGS, command)) {
     receipt = usageReceipt(command || '', `Lệnh không biết: ${command || '(trống)'}`);
     process.stderr.write(`${receipt.errors[0].message}\n${USAGE}\n`);
     return 64;
@@ -100,6 +107,8 @@ async function main(argv) {
   }
   if (command === 'build') {
     receipt = await build({ spec: args.spec, outDir: args.outDir || defaultOutDir(), name: args.name, layout: args.layout });
+  } else if (command === 'bundle') {
+    receipt = await bundle({ manifest: args.manifest, outDir: args.outDir, name: args.name });
   } else {
     const scale = args.scale === undefined ? undefined : Number(args.scale);
     receipt = await exportDiagram({ spec: args.spec, html: args.html, format: args.format || 'svg', theme: args.theme, scale, layout: args.layout });
